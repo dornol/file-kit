@@ -47,6 +47,18 @@ class FileMetadataTest {
         }
 
         @Test
+        void consecutiveDotsInName_allowed() {
+            // e.g. legacy rows / uploads named like this must stay loadable
+            assertDoesNotThrow(() -> new FileMetadata("key", "wait....png", 0, "checksum", format, location));
+        }
+
+        @Test
+        void dotDotName_throws() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new FileMetadata("key", "..", 0, "checksum", format, location));
+        }
+
+        @Test
         void emptyKey_throws() {
             assertThrows(IllegalArgumentException.class,
                     () -> new FileMetadata("", "file.txt", 0, "checksum", format, location));

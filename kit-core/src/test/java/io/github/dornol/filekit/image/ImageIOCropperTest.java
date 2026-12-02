@@ -77,6 +77,53 @@ class ImageIOCropperTest {
                 () -> cropper.crop(input, CropOption.of(0, 0, 200, 50)));
     }
 
+    // C3c — int overflow in x + width / y + height must not slip past the bounds check
+    @Test
+    void xPlusWidthOverflow_throwsIllegalArgument_notRasterFormatException() {
+        byte[] input = image(100, 100, "png");
+
+        // MAX_VALUE + 2 wraps to a negative int
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> cropper.crop(input, CropOption.of(Integer.MAX_VALUE, 0, 2, 10)));
+        assertTrue(ex.getMessage().contains("exceeds image bounds"));
+    }
+
+    @Test
+    void yPlusHeightOverflow_throwsIllegalArgument() {
+        byte[] input = image(100, 100, "png");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cropper.crop(input, CropOption.of(0, Integer.MAX_VALUE, 10, Integer.MAX_VALUE)));
+    }
+
+    @Test
+    void bothOverflowing_throwsIllegalArgument() {
+        byte[] input = image(100, 100, "png");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cropper.crop(input, CropOption.of(Integer.MAX_VALUE, Integer.MAX_VALUE,
+                        Integer.MAX_VALUE, Integer.MAX_VALUE)));
+    }
+
+    @Test
+    void regionTouchingEdgeExactly_allowed() {
+        byte[] input = image(100, 100, "png");
+
+        CropResult result = cropper.crop(input, CropOption.of(60, 70, 40, 30)); // ends at 100,100
+        assertEquals(40, result.metadata().width());
+        assertEquals(30, result.metadata().height());
+    }
+
+    @Test
+    void regionOnePixelPastEdge_throws() {
+        byte[] input = image(100, 100, "png");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cropper.crop(input, CropOption.of(60, 70, 41, 30)));
+        assertThrows(IllegalArgumentException.class,
+                () -> cropper.crop(input, CropOption.of(60, 70, 40, 31)));
+    }
+
     // C4
     @Test
     void option_negativeX_throws() {

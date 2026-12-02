@@ -55,7 +55,7 @@ public class ImageIOWatermarker implements ImageWatermarker {
 
             // Create a copy to draw on
             BufferedImage result = new BufferedImage(source.getWidth(), source.getHeight(),
-                    source.getType() == 0 ? BufferedImage.TYPE_INT_ARGB : source.getType());
+                    ImageIOUtils.workingImageType(source));
             Graphics2D g2d = result.createGraphics();
             try {
                 g2d.drawImage(source, 0, 0, null);

@@ -247,8 +247,8 @@ class FileUploadServiceTest {
         }
 
         @Test
-        void filenameWithDoubleDot_throws() {
-            when(fileSource.getOriginalFilename()).thenReturn("foo..bar.txt");
+        void filenameDotDot_throws() {
+            when(fileSource.getOriginalFilename()).thenReturn("..");
 
             FileStorageException ex = assertThrows(FileStorageException.class,
                     () -> service.upload(fileSource, StorageType.LOCAL, "bucket"));
@@ -340,6 +340,15 @@ class FileUploadServiceTest {
 
             FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "bucket");
             assertEquals("file.backup.txt", result.name());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"report..final.pdf", "wait....png", "foo..bar.txt"})
+        void consecutiveDotsInFilename_succeeds(String filename) throws IOException {
+            setupSuccessfulUpload(filename);
+
+            FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "bucket");
+            assertEquals(filename, result.name());
         }
 
         @Test

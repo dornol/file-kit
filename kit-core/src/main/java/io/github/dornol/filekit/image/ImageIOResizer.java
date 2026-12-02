@@ -99,7 +99,7 @@ public class ImageIOResizer implements ImageResizer {
     }
 
     private BufferedImage drawScaled(BufferedImage source, int width, int height) {
-        int imageType = source.getType() == 0 ? BufferedImage.TYPE_INT_ARGB : source.getType();
+        int imageType = ImageIOUtils.workingImageType(source);
         BufferedImage result = new BufferedImage(width, height, imageType);
         Graphics2D g2d = result.createGraphics();
         try {

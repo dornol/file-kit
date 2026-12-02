@@ -421,6 +421,83 @@ class ZipArchiveMetadataExtractorTest {
             ArchiveMetadata metadata = extractor.extract(random);
             assertEquals(0, metadata.entryCount());
         }
+
+        /** A valid single-entry ZIP whose local-header entry name bytes are replaced. */
+        private byte[] zipWithRawEntryName(byte... nameBytes) throws IOException {
+            String placeholder = "A".repeat(nameBytes.length);
+            byte[] zip = createZip(zos -> {
+                zos.putNextEntry(new ZipEntry(placeholder));
+                zos.write(1);
+                zos.closeEntry();
+            });
+            // Local file header: entry name starts at offset 30
+            System.arraycopy(nameBytes, 0, zip, 30, nameBytes.length);
+            return zip;
+        }
+
+        @Test
+        void malformedUtf8EntryName_throwsArchiveProcessingFailed() throws IOException {
+            byte[] zip = zipWithRawEntryName((byte) 0xFF, (byte) 0xFE);
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> extractor.extract(zip));
+            assertEquals(FileStorageException.ARCHIVE_PROCESSING_FAILED, ex.getMessageKey());
+            assertTrue(ex.getCause() instanceof IllegalArgumentException);
+        }
+
+        @Test
+        void malformedEntryName_viaStreamOverload_alsoWrapped() throws IOException {
+            byte[] zip = zipWithRawEntryName((byte) 0xC3, (byte) 0x28); // invalid 2-byte UTF-8 sequence
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> extractor.extract(new ByteArrayInputStream(zip)));
+            assertEquals(FileStorageException.ARCHIVE_PROCESSING_FAILED, ex.getMessageKey());
+        }
+
+        @Test
+        void malformedNameAfterValidEntry_throwsArchiveProcessingFailed() throws IOException {
+            // First entry fine, second entry's name is corrupted.
+            byte[] zip = createZip(zos -> {
+                zos.putNextEntry(new ZipEntry("ok.txt"));
+                zos.write("x".getBytes());
+                zos.closeEntry();
+                zos.putNextEntry(new ZipEntry("BB"));
+                zos.write(1);
+                zos.closeEntry();
+            });
+            int second = indexOf(zip, "BB".getBytes());
+            zip[second] = (byte) 0xFF;
+            zip[second + 1] = (byte) 0xFF;
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> extractor.extract(zip));
+            assertEquals(FileStorageException.ARCHIVE_PROCESSING_FAILED, ex.getMessageKey());
+        }
+
+        @Test
+        void validUtf8NonAsciiEntryName_stillWorks() throws IOException {
+            byte[] zip = createZip(zos -> {
+                zos.putNextEntry(new ZipEntry("보고서.txt"));
+                zos.write("x".getBytes());
+                zos.closeEntry();
+            });
+
+            ArchiveMetadata metadata = extractor.extract(zip);
+            assertEquals("보고서.txt", metadata.entries().get(0).path());
+        }
+
+        private static int indexOf(byte[] haystack, byte[] needle) {
+            outer:
+            for (int i = 0; i <= haystack.length - needle.length; i++) {
+                for (int j = 0; j < needle.length; j++) {
+                    if (haystack[i + j] != needle[j]) {
+                        continue outer;
+                    }
+                }
+                return i;
+            }
+            throw new AssertionError("needle not found");
+        }
     }
 
     // ── Zip bomb protection ────────────────────────────────────────

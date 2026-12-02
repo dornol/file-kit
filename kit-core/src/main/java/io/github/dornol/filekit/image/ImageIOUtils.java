@@ -75,6 +75,28 @@ final class ImageIOUtils {
     }
 
     /**
+     * Chooses the type of a new image that an operation draws {@code source} into.
+     *
+     * <p>Direct-color types are kept. Palette-based types
+     * ({@code TYPE_BYTE_INDEXED}, {@code TYPE_BYTE_BINARY}) and custom types are
+     * mapped to {@code TYPE_INT_ARGB} (if the source has alpha) or
+     * {@code TYPE_INT_RGB}: creating a new {@code TYPE_BYTE_INDEXED} image would
+     * use Java's fixed default palette instead of the source's, shifting colors
+     * and dropping transparency. Writers re-palettize as needed (e.g. GIF).</p>
+     */
+    static int workingImageType(BufferedImage source) {
+        int type = source.getType();
+        return switch (type) {
+            case BufferedImage.TYPE_BYTE_INDEXED,
+                 BufferedImage.TYPE_BYTE_BINARY,
+                 BufferedImage.TYPE_CUSTOM -> source.getColorModel().hasAlpha()
+                    ? BufferedImage.TYPE_INT_ARGB
+                    : BufferedImage.TYPE_INT_RGB;
+            default -> type;
+        };
+    }
+
+    /**
      * Throws {@link FileStorageException#IMAGE_TOO_LARGE} if {@code width * height}
      * exceeds {@code maxPixels} (computed in {@code long}, no overflow).
      */

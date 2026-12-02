@@ -75,7 +75,7 @@ public class ImageIORotator implements ImageRotator {
         int outW = swap ? srcH : srcW;
         int outH = swap ? srcW : srcH;
 
-        int imageType = source.getType() == 0 ? BufferedImage.TYPE_INT_ARGB : source.getType();
+        int imageType = ImageIOUtils.workingImageType(source);
         BufferedImage result = new BufferedImage(outW, outH, imageType);
         Graphics2D g = result.createGraphics();
         try {

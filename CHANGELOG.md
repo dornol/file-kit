@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `FilenameValidator` no longer rejects consecutive dots inside a name
+  (`report..final.pdf`, `wait....png`): without a separator they cannot form a
+  traversal. Names made only of dots and spaces (`.`, `..`, `...`, `".. "`)
+  are still rejected, as are `/`, `\` and control characters. Applies to
+  upload, rename, `FileMetadata` and the annotation validators.
+- `DefaultMediaTypeDetector` distinguishes ISO base media files by their
+  `ftyp` brand instead of reporting all of them as `video/mp4`: HEIC/HEIF →
+  `image/heic`/`image/heif` (sequences: `-sequence`), AVIF → `image/avif`,
+  M4A/M4B/M4P → `audio/mp4`, M4V → `video/x-m4v`, QuickTime → `video/quicktime`,
+  3GPP → `video/3gpp`/`video/3gpp2`. Allow-lists that accepted these files as
+  `video/mp4` must list the specific type.
+
 ### Added
 - Decompression-bomb protection for image operations: every `ImageIO*`
   operation (and watermark overlays) reads width × height from the header and
@@ -35,6 +48,17 @@ All notable changes to this project are documented in this file.
   query string); such values now end in the usual signed-URL exceptions.
 - Image decoding failures from readers that throw unchecked exceptions on
   malformed input are now wrapped in `IMAGE_PROCESSING_FAILED`.
+- `DefaultMediaTypeDetector` no longer reports text that starts with "BM" as
+  `image/bmp`; BMP now also requires zero reserved fields and a known DIB
+  header size.
+- Resize, rotate and watermark keep the colors and transparency of palette
+  (indexed-color) images instead of re-quantizing them to Java's default
+  256-color palette.
+- `ImageIOCropper` rejects regions whose `x + width` / `y + height` overflow
+  `int` with `IllegalArgumentException` instead of an unwrapped
+  `RasterFormatException`.
+- `ZipArchiveMetadataExtractor` wraps the `IllegalArgumentException` thrown
+  for malformed entry names (e.g. invalid UTF-8) in `ARCHIVE_PROCESSING_FAILED`.
 
 ### Build
 - Starter tests now align the Spring Framework runtime to the Spring Boot BOM,

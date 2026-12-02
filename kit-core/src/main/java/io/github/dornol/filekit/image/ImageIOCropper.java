@@ -72,7 +72,9 @@ public class ImageIOCropper implements ImageCropper {
     private static void validateRegionInsideBounds(BufferedImage source, CropOption option) {
         int imageW = source.getWidth();
         int imageH = source.getHeight();
-        if (option.x() + option.width() > imageW || option.y() + option.height() > imageH) {
+        // long arithmetic: x + width can overflow int (e.g. x = Integer.MAX_VALUE),
+        // which would wrap negative and slip past an int comparison.
+        if ((long) option.x() + option.width() > imageW || (long) option.y() + option.height() > imageH) {
             throw new IllegalArgumentException(
                     "crop region exceeds image bounds: image=" + imageW + "x" + imageH
                             + ", region=(" + option.x() + "," + option.y() + ")+"

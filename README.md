@@ -33,7 +33,7 @@ Fifteen focused PDCA cycles that close every outstanding item from the internal 
       .subscribeOn(Schedulers.boundedElastic());
   ```
 - **`ChecksumAlgorithm` enum** — `MessageDigestChecksumCalculator(ChecksumAlgorithm.MD5 | SHA_1 | SHA_256 | SHA_384 | SHA_512)`. `Sha256ChecksumCalculator` retained as a no-arg convenience subclass.
-- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, MP4, OGG, Zstandard.
+- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, OGG, Zstandard, and MP4 / HEIC / HEIF / AVIF / M4A / MOV / 3GPP (by `ftyp` brand).
 - **`SignedUrlSigner`** (new `url/` package) — HMAC-SHA256 helper for time-limited local-storage download URLs. Constant-time comparison via `MessageDigest.isEqual`. Authorization remains the app's job.
 - **Image rotate / crop** — `ImageRotator` (90°/180°/270° via `RotateAngle` enum) and `ImageCropper` (pixel region with boundary validation).
 - **Batch failure aggregation** — `BatchUploadResult.failureReasons()` / `BatchTransferResult.failureReasons()` / `BatchDeleteResult.failureReasons()` return `Map<String, Integer>` of reason → count.
@@ -218,7 +218,8 @@ If you provide custom SPIs, keep their `InputStream` methods streaming as well. 
 
 The upload service validates filenames **before** reading file content:
 - Maximum length: 200 characters
-- Rejected patterns: `..` (path traversal), `/` and `\` (directory separator)
+- Rejected patterns: `/` and `\` (directory separator), names made only of dots/spaces (`.`, `..`, `...`), control characters
+- Consecutive dots inside a name (`report..final.pdf`) are allowed since 0.2.4
 - Null filenames are allowed — a generated name (`{key}.{extension}`) is used
 
 These checks are also performed by `@ValidFile` / `@ValidMultipartFile` annotation validators. Shared logic lives in `FilenameValidator`.

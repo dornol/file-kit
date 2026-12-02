@@ -160,6 +160,22 @@ class FileRenameServiceTest {
         }
 
         @Test
+        void dotDotName_throws() {
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> service.rename("file-key", ".."));
+            assertEquals(FileStorageException.INVALID_FILENAME, ex.getMessageKey());
+            verify(metadataRepository, never()).update(any());
+        }
+
+        @Test
+        void consecutiveDotsInsideName_allowed() {
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(metadataRepository.update(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            assertEquals("report..final.pdf", service.rename("file-key", "report..final.pdf").name());
+        }
+
+        @Test
         void backslashInFilename_throws() {
             FileStorageException ex = assertThrows(FileStorageException.class,
                     () -> service.rename("file-key", "path\\file.txt"));

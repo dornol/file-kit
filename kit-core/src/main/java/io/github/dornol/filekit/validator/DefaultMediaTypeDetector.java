@@ -12,7 +12,9 @@ import java.net.URLConnection;
  *
  * <ol>
  *   <li>Magic-byte sniffing via {@link MagicByteMatcher} — covers PDF, ZIP,
- *       PNG, JPEG, GIF, BMP, WebP, MP4, OGG, Zstandard.</li>
+ *       PNG, JPEG, GIF, BMP (structurally checked), WebP, OGG, Zstandard, and
+ *       ISO base media by brand: MP4, HEIC/HEIF, AVIF, M4A, M4V, QuickTime,
+ *       3GPP.</li>
  *   <li>JDK {@link URLConnection#guessContentTypeFromStream(InputStream)} —
  *       catches anything the magic-byte table misses (notably some text
  *       subtypes).</li>
