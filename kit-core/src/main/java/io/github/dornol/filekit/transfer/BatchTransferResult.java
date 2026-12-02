@@ -17,7 +17,12 @@ public record BatchTransferResult(
         List<FileMetadata> succeeded,
         Map<String, String> failed
 ) {
-    /** Copies both collections. */
+    /**
+     * Copies both collections.
+     *
+     * @param succeeded list of successfully transferred file metadata (the new copies/moves)
+     * @param failed    map of source file keys to their failure messages
+     */
     public BatchTransferResult {
         succeeded = List.copyOf(succeeded);
         failed = Map.copyOf(failed);

@@ -32,6 +32,12 @@ public record CropOption(
     /**
      * Validates each value on its own; the region is checked against the image when cropping.
      *
+     * @param x            left offset in pixels (must be &gt;= 0)
+     * @param y            top offset in pixels (must be &gt;= 0)
+     * @param width        crop width in pixels (must be &gt; 0)
+     * @param height       crop height in pixels (must be &gt; 0)
+     * @param outputFormat output image format (e.g. "png", "jpeg"); {@code null} to keep original format
+     * @param quality      output quality (0.0 - 1.0), applicable to lossy formats like JPEG
      * @throws IllegalArgumentException if an offset is negative, a size is not positive, or {@code quality} is outside 0.0 to 1.0
      */
     public CropOption {

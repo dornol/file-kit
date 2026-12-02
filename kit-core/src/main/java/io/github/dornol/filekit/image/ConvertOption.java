@@ -15,6 +15,8 @@ public record ConvertOption(String outputFormat, float quality) {
     /**
      * Validates the components.
      *
+     * @param outputFormat target image format (e.g. "png", "jpeg")
+     * @param quality      output quality (0.0 - 1.0), applicable to lossy formats
      * @throws NullPointerException if {@code outputFormat} is null
      * @throws IllegalArgumentException if {@code quality} is outside 0.0 to 1.0
      */
@@ -38,6 +40,8 @@ public record ConvertOption(String outputFormat, float quality) {
     /**
      * Creates a convert option with the specified quality.
      *
+     * @param outputFormat target image format (e.g. "png", "jpeg")
+     * @param quality      output quality (0.0 - 1.0), applicable to lossy formats
      * @return the option
      */
     public static ConvertOption of(String outputFormat, float quality) {

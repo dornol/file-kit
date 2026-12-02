@@ -44,6 +44,15 @@ public record WatermarkOption(
     /**
      * Validates the components.
      *
+     * @param type         watermark type (TEXT or IMAGE)
+     * @param text         text to overlay (required for TEXT type)
+     * @param overlayImage overlay image bytes (required for IMAGE type)
+     * @param position     watermark position on the image
+     * @param opacity      watermark opacity (0.0 - 1.0)
+     * @param fontName     font name for text watermarks (null for default)
+     * @param fontSize     font size for text watermarks
+     * @param outputFormat output image format (null to keep original)
+     * @param quality      output quality (0.0 - 1.0)
      * @throws NullPointerException if {@code type} or {@code position} is null
      * @throws IllegalArgumentException if the text or overlay required by the type is missing, or a numeric value is out of range
      */

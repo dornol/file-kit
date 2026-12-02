@@ -15,7 +15,12 @@ public record BatchDeleteResult(
         List<String> succeeded,
         Map<String, String> failed
 ) {
-    /** Copies both collections. */
+    /**
+     * Copies both collections.
+     *
+     * @param succeeded list of successfully deleted file keys
+     * @param failed    map of file keys to their failure exceptions
+     */
     public BatchDeleteResult {
         succeeded = List.copyOf(succeeded);
         failed = Map.copyOf(failed);

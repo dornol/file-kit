@@ -17,6 +17,9 @@ public record ThumbnailOption(int maxDimension, @Nullable String outputFormat, f
     /**
      * Validates the components.
      *
+     * @param maxDimension maximum width or height in pixels
+     * @param outputFormat output image format (null to keep original)
+     * @param quality      output quality (0.0 - 1.0)
      * @throws IllegalArgumentException if {@code maxDimension} is not positive or {@code quality} is outside 0.0 to 1.0
      */
     public ThumbnailOption {

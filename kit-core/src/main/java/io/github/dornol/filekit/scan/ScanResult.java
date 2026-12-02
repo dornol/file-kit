@@ -15,6 +15,8 @@ public record ScanResult(Status status, @Nullable String message) {
     /**
      * Validates the components.
      *
+     * @param status  the scan outcome
+     * @param message optional detail message (e.g. virus name for INFECTED, error detail for ERROR)
      * @throws NullPointerException if {@code status} is null
      */
     public ScanResult {

@@ -13,6 +13,9 @@ public record ImageMetadata(int width, int height, String format) {
     /**
      * Validates the components.
      *
+     * @param width  image width in pixels
+     * @param height image height in pixels
+     * @param format image format name (e.g. "png", "jpeg")
      * @throws IllegalArgumentException if a dimension is not positive
      * @throws NullPointerException if {@code format} is null
      */

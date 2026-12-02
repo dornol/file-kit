@@ -14,6 +14,9 @@ public record ByteRange(long start, long end, long totalSize) {
     /**
      * Validates the range against the total size.
      *
+     * @param start     start byte offset (inclusive)
+     * @param end       end byte offset (inclusive)
+     * @param totalSize total file size in bytes
      * @throws IllegalArgumentException if the range is empty, negative or beyond {@code totalSize}
      */
     public ByteRange {

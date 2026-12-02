@@ -16,6 +16,8 @@ public record DownloadResult(
     /**
      * Validates the components.
      *
+     * @param metadata file metadata
+     * @param content  input stream to read the file content
      * @throws NullPointerException if a component is null
      */
     public DownloadResult {

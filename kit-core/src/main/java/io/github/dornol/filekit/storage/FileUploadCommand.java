@@ -32,6 +32,13 @@ public record FileUploadCommand(
     /**
      * Validates the components.
      *
+     * @param key              unique key for the file
+     * @param originalFilename original filename from the client
+     * @param content          file content as an input stream
+     * @param contentLength    size of the content in bytes
+     * @param mimeType         detected MIME type
+     * @param extension        file extension without dot
+     * @param bucket           target storage bucket (alphanumeric, dot, hyphen, underscore only)
      * @throws NullPointerException if a required component is null
      * @throws IllegalArgumentException if the length is negative, or the bucket, key or extension is invalid
      */

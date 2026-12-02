@@ -17,6 +17,9 @@ public record ArchiveMetadata(
     /**
      * Validates the components and copies {@code entries}.
      *
+     * @param entryCount            number of entries in the archive
+     * @param totalUncompressedSize total uncompressed size of all entries in bytes
+     * @param entries               list of archive entries (defensive copy)
      * @throws IllegalArgumentException if a count or size is negative
      */
     public ArchiveMetadata {

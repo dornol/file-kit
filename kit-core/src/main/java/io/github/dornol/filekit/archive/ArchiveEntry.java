@@ -24,6 +24,11 @@ public record ArchiveEntry(
     /**
      * Validates the components.
      *
+     * @param path             entry path within the archive
+     * @param compressedSize   compressed size in bytes
+     * @param uncompressedSize uncompressed size in bytes
+     * @param lastModified     last modification time, or {@code null} if unknown
+     * @param directory        whether this entry is a directory
      * @throws NullPointerException if {@code path} is null
      * @throws IllegalArgumentException if a size is negative
      */

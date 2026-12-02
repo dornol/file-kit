@@ -26,6 +26,11 @@ public record ResizeOption(
     /**
      * Validates the components.
      *
+     * @param targetWidth  desired width in pixels
+     * @param targetHeight desired height in pixels
+     * @param scaleMode    how to handle aspect ratio differences
+     * @param outputFormat output image format (e.g. "png", "jpeg"); null to keep original format
+     * @param quality      output quality (0.0 - 1.0), applicable to lossy formats like JPEG
      * @throws IllegalArgumentException if a target size is not positive or {@code quality} is outside 0.0 to 1.0
      * @throws NullPointerException if {@code scaleMode} is null
      */
