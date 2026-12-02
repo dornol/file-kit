@@ -12,6 +12,11 @@ public final class FileKitStorageHealthIndicator implements HealthIndicator {
 
     private final List<FileStorage> storages;
 
+    /**
+     * Creates an indicator over the given storages.
+     *
+     * @param storages the storages to probe; those without an active probe are skipped
+     */
     public FileKitStorageHealthIndicator(List<FileStorage> storages) {
         this.storages = List.copyOf(storages);
     }

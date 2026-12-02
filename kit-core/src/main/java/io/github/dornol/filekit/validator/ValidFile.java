@@ -32,40 +32,67 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Constraint(validatedBy = {FileSourceValidator.class, FileSourceArrayValidator.class, FileSourceCollectionValidator.class})
 @Documented
 public @interface ValidFile {
+    /**
+     * Fallback message; each failed check reports its own message key instead.
+     *
+     * @return the message template
+     */
     String message() default "Invalid file";
 
     /**
      * Maximum allowed file size in bytes. {@code 0} means no limit.
+     *
+     * @return the limit in bytes
      */
     long maxSize() default 0L;
 
     /**
      * Minimum required image width in pixels. {@code 0} means no limit.
      * Only applied to image files; non-image files fail validation if any dimension constraint is set.
+     *
+     * @return pixels
      */
     int minWidth() default 0;
 
     /**
      * Maximum allowed image width in pixels. {@code 0} means no limit.
+     *
+     * @return pixels
      */
     int maxWidth() default 0;
 
     /**
      * Minimum required image height in pixels. {@code 0} means no limit.
+     *
+     * @return pixels
      */
     int minHeight() default 0;
 
     /**
      * Maximum allowed image height in pixels. {@code 0} means no limit.
+     *
+     * @return pixels
      */
     int maxHeight() default 0;
 
     /**
      * Enum classes implementing {@link SafeMediaType} that define the allowed media types.
+     *
+     * @return the enum classes; empty allows any type
      */
     Class<? extends Enum<? extends SafeMediaType>>[] value() default {};
 
+    /**
+     * Validation groups, as in Jakarta Validation.
+     *
+     * @return the groups
+     */
     Class<?>[] groups() default {};
 
+    /**
+     * Payload, as in Jakarta Validation.
+     *
+     * @return the payload types
+     */
     Class<? extends Payload>[] payload() default {};
 }

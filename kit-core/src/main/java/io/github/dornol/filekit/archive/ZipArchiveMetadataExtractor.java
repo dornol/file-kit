@@ -24,11 +24,14 @@ public class ZipArchiveMetadataExtractor implements ArchiveMetadataExtractor {
     private final long maxUncompressedSize;
     private final int maxEntries;
 
+    /** Creates an extractor with the default limits (total uncompressed size and 65,535 entries). */
     public ZipArchiveMetadataExtractor() {
         this(DEFAULT_MAX_UNCOMPRESSED_SIZE, DEFAULT_MAX_ENTRIES);
     }
 
     /**
+     * Creates an extractor that rejects archives above the given limits.
+     *
      * @param maxUncompressedSize maximum allowed total uncompressed size in bytes
      * @param maxEntries          maximum allowed number of entries
      */

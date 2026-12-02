@@ -20,6 +20,9 @@ All notable changes to this project are documented in this file.
   rejected by the default detector; use Tika for those.
 
 ### Changed
+- Javadoc: every public and protected API member is documented, and
+  doclint warnings now fail `./gradlew javadoc` (run in CI). The publishing
+  plugin (vanniktech 0.37.0) no longer disables doclint, as 0.34.0 did.
 - Tika (optional, `compileOnly`) is compiled and tested against 4.2.0;
   Tika 3.x keeps working and is covered by a CI step
   (`-PtikaTestVersion=3.3.2`).

@@ -22,12 +22,23 @@ public final class ReactiveFileUploadService {
     private final long maxUploadSize;
     private final @Nullable Path tempDirectory;
 
+    /**
+     * Creates the service, buffering parts in the system temp directory.
+     *
+     * @param delegate      the blocking upload service
+     * @param maxUploadSize size limit in bytes; 0 means unlimited
+     * @throws IllegalArgumentException if {@code maxUploadSize} is negative
+     */
     public ReactiveFileUploadService(FileUploadService delegate, long maxUploadSize) {
         this(delegate, maxUploadSize, null);
     }
 
     /**
+     * Creates the service.
+     *
      * @param tempDirectory directory for buffering parts ({@code null}: system default)
+     * @param delegate      the blocking upload service
+     * @param maxUploadSize size limit in bytes; 0 means unlimited
      * @since 0.2.4
      */
     public ReactiveFileUploadService(FileUploadService delegate, long maxUploadSize,
@@ -40,7 +51,14 @@ public final class ReactiveFileUploadService {
         this.tempDirectory = tempDirectory;
     }
 
-    /** Uploads a WebFlux file part and cleans its temporary buffer afterward. */
+    /**
+     * Uploads a WebFlux file part and cleans its temporary buffer afterward.
+     *
+     * @param filePart    the uploaded part
+     * @param storageType storage backend to use
+     * @param bucket      target bucket
+     * @return the saved metadata; errors if the part is too large or the upload fails
+     */
     public Mono<FileMetadata> upload(FilePart filePart, Enum<?> storageType, String bucket) {
         Objects.requireNonNull(filePart, "filePart");
         return FilePartSource.from(filePart, maxUploadSize, tempDirectory)

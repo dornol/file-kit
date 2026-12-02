@@ -19,6 +19,7 @@ public abstract class AbstractFileValidator<T> implements ConstraintValidator<Va
     /** Shared validation support — subclasses use this to access annotation configuration. */
     protected final BaseFileValidationSupport<T> support;
 
+    /** Creates the validator; {@link #initialize} applies the annotation settings. */
     protected AbstractFileValidator() {
         this.support = new BaseFileValidationSupport<>(this);
     }

@@ -28,6 +28,8 @@ public class MessageDigestChecksumCalculator implements ChecksumCalculator {
     private final ChecksumAlgorithm algorithm;
 
     /**
+     * Creates a calculator for the given algorithm.
+     *
      * @param algorithm message-digest algorithm to use
      * @throws NullPointerException if {@code algorithm} is null
      */
@@ -35,7 +37,11 @@ public class MessageDigestChecksumCalculator implements ChecksumCalculator {
         this.algorithm = Objects.requireNonNull(algorithm, "algorithm");
     }
 
-    /** Returns the underlying algorithm. */
+    /**
+     * Returns the underlying algorithm.
+     *
+     * @return the algorithm
+     */
     public ChecksumAlgorithm algorithm() {
         return algorithm;
     }

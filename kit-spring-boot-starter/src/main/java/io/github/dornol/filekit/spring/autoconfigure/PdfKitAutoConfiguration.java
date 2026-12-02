@@ -17,8 +17,17 @@ import org.springframework.context.annotation.Bean;
 @ConditionalOnClass(name = "org.apache.pdfbox.pdmodel.PDDocument")
 public class PdfKitAutoConfiguration {
 
+    /** Creates the configuration; instantiated by Spring. */
+    public PdfKitAutoConfiguration() {
+    }
+
     private static final Logger log = LoggerFactory.getLogger(PdfKitAutoConfiguration.class);
 
+    /**
+     * Default PDFBox-based {@link PdfMetadataExtractor}.
+     *
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public PdfMetadataExtractor pdfMetadataExtractor() {

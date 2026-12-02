@@ -59,6 +59,7 @@ public class FileTransferService extends AbstractFileOperationService {
         this.tempDirectory = b.tempDirectory;
     }
 
+    /** Builder for {@link FileTransferService}. */
     public static final class Builder {
 
         private final FileMetadataRepository metadataRepository;
@@ -73,13 +74,23 @@ public class FileTransferService extends AbstractFileOperationService {
             this.storageResolver = Objects.requireNonNull(storageResolver, "storageResolver");
         }
 
-        /** @param quotaChecker optional quota checker for target bucket */
+        /**
+         * Sets the quota checker applied to the target bucket (default: none).
+         *
+         * @param quotaChecker optional quota checker for target bucket
+         * @return this builder
+         */
         public Builder quotaChecker(@Nullable QuotaChecker quotaChecker) {
             this.quotaChecker = quotaChecker;
             return this;
         }
 
-        /** @param eventPublisher publisher for file lifecycle events */
+        /**
+         * Sets the event publisher (default: no listeners).
+         *
+         * @param eventPublisher publisher for file lifecycle events
+         * @return this builder
+         */
         public Builder eventPublisher(FileEventPublisher eventPublisher) {
             this.eventPublisher = eventPublisher;
             return this;
@@ -89,6 +100,8 @@ public class FileTransferService extends AbstractFileOperationService {
          * Directory to create transfer temp files in. {@code null} (default)
          * uses the system temp directory.
          *
+         * @param tempDirectory an existing directory, or {@code null} for the system temp directory
+         * @return this builder
          * @since 0.1.25
          */
         public Builder tempDirectory(@Nullable Path tempDirectory) {
@@ -96,6 +109,11 @@ public class FileTransferService extends AbstractFileOperationService {
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link FileTransferService}
+         */
         public FileTransferService build() {
             return new FileTransferService(this);
         }

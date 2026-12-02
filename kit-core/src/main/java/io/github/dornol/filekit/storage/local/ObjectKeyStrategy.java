@@ -28,6 +28,8 @@ public interface ObjectKeyStrategy {
     /**
      * Flat strategy: stores all files in the bucket root.
      * <p>Example: {@code 733e0aee-c72c-4b6b-b152-c55cc44ea72f.png}</p>
+     *
+     * @return the strategy
      */
     static ObjectKeyStrategy flat() {
         return (key, ext) -> key + "." + ext;
@@ -36,6 +38,8 @@ public interface ObjectKeyStrategy {
     /**
      * Date-based strategy: organizes files by date ({@code yyyy/MM/dd}).
      * <p>Example: {@code 2026/03/15/733e0aee-c72c-4b6b-b152-c55cc44ea72f.png}</p>
+     *
+     * @return the strategy (uses the system default time zone)
      */
     static ObjectKeyStrategy dateBased() {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd");
@@ -49,6 +53,7 @@ public interface ObjectKeyStrategy {
      * <p>Example with depth 2: {@code 73/3e/733e0aee-c72c-4b6b-b152-c55cc44ea72f.png}</p>
      *
      * @param depth number of 2-character prefix levels (1–4)
+     * @return the strategy
      * @throws IllegalArgumentException if depth is out of range
      */
     static ObjectKeyStrategy hashPrefixed(int depth) {

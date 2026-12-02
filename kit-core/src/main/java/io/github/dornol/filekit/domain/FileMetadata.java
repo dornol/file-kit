@@ -21,6 +21,12 @@ public record FileMetadata(
         FileFormat format,
         FileLocation location
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if a component is null
+     * @throws IllegalArgumentException if the size is negative, the name is unsafe, or the key or checksum is blank or contains control characters
+     */
     public FileMetadata {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(name, "name");

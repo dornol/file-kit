@@ -13,6 +13,11 @@ public record DownloadResult(
         FileMetadata metadata,
         InputStream content
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if a component is null
+     */
     public DownloadResult {
         Objects.requireNonNull(metadata, "metadata");
         Objects.requireNonNull(content, "content");

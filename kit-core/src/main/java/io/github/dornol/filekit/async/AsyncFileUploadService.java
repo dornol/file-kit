@@ -32,6 +32,14 @@ public final class AsyncFileUploadService {
     private final FileUploadService sync;
     private final Executor executor;
 
+    /**
+     * Starts building an async wrapper.
+     *
+     * @param sync the synchronous service to delegate to
+     * @return a builder using {@link ForkJoinPool#commonPool()} unless an
+     *         executor is set
+     * @throws NullPointerException if {@code sync} is null
+     */
     public static Builder builder(FileUploadService sync) {
         return new Builder(sync);
     }
@@ -47,6 +55,11 @@ public final class AsyncFileUploadService {
      * <p>A checked {@link IOException} from the sync call is wrapped in
      * {@link CompletionException}; unwrap via {@code ex.getCause()} on the
      * consumer side.</p>
+     *
+     * @param fileSource  the file to upload
+     * @param storageType storage backend to write to
+     * @param bucket      bucket to write to
+     * @return a future with the stored file's metadata
      */
     public CompletableFuture<FileMetadata> uploadAsync(
             FileSource fileSource, Enum<?> storageType, String bucket) {
@@ -56,6 +69,12 @@ public final class AsyncFileUploadService {
     /**
      * Asynchronously uploads a file and runs a callback before metadata save.
      * Mirrors {@link FileUploadService#upload(FileSource, Enum, String, UploadCallback)}.
+     *
+     * @param fileSource  the file to upload
+     * @param storageType storage backend to write to
+     * @param bucket      bucket to write to
+     * @param callback    runs after the content is stored, before metadata is saved
+     * @return a future with the stored file's metadata
      */
     public CompletableFuture<FileMetadata> uploadAsync(
             FileSource fileSource, Enum<?> storageType, String bucket,
@@ -67,6 +86,11 @@ public final class AsyncFileUploadService {
      * Asynchronously runs the sequential batch upload. Mirrors
      * {@link FileUploadService#uploadAll}. Individual uploads are executed
      * sequentially on the configured executor (no cross-upload parallelism).
+     *
+     * @param fileSources the files to upload
+     * @param storageType storage backend to write to
+     * @param bucket      bucket to write to
+     * @return a future with the per-file successes and failures
      */
     public CompletableFuture<BatchUploadResult> uploadAllAsync(
             Collection<? extends FileSource> fileSources,
@@ -91,6 +115,7 @@ public final class AsyncFileUploadService {
         T get() throws IOException;
     }
 
+    /** Builder for {@link AsyncFileUploadService}. */
     public static final class Builder {
 
         private final FileUploadService sync;
@@ -105,6 +130,8 @@ public final class AsyncFileUploadService {
          * {@linkplain io.github.dornol.filekit.async package docs} for
          * selection guidance.
          *
+         * @param executor the executor that runs each operation
+         * @return this builder
          * @throws NullPointerException if {@code executor} is null
          */
         public Builder executor(Executor executor) {
@@ -112,6 +139,11 @@ public final class AsyncFileUploadService {
             return this;
         }
 
+        /**
+         * Builds the async service.
+         *
+         * @return a new {@link AsyncFileUploadService}
+         */
         public AsyncFileUploadService build() {
             return new AsyncFileUploadService(this);
         }

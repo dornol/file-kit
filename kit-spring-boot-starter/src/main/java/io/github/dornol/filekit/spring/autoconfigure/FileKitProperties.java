@@ -22,6 +22,10 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "file-kit")
 public class FileKitProperties {
 
+    /** Creates properties with the defaults; bound by Spring. */
+    public FileKitProperties() {
+    }
+
     /**
      * Maximum upload file size in bytes. {@code 0} means unlimited.
      */
@@ -67,10 +71,21 @@ public class FileKitProperties {
      */
     private @Nullable Path tempDirectory;
 
+    /**
+     * Returns the upload size limit.
+     *
+     * @return bytes; 0 means unlimited
+     */
     public long getMaxUploadSize() {
         return maxUploadSize;
     }
 
+    /**
+     * Sets the upload size limit.
+     *
+     * @param maxUploadSize bytes; 0 means unlimited
+     * @throws IllegalArgumentException if negative
+     */
     public void setMaxUploadSize(long maxUploadSize) {
         if (maxUploadSize < 0) {
             throw new IllegalArgumentException("maxUploadSize must not be negative: " + maxUploadSize);
@@ -78,18 +93,39 @@ public class FileKitProperties {
         this.maxUploadSize = maxUploadSize;
     }
 
+    /**
+     * Returns whether downloads verify the stored checksum.
+     *
+     * @return {@code true} if enabled
+     */
     public boolean isVerifyChecksumOnDownload() {
         return verifyChecksumOnDownload;
     }
 
+    /**
+     * Sets whether downloads verify the stored checksum.
+     *
+     * @param verifyChecksumOnDownload {@code true} to verify
+     */
     public void setVerifyChecksumOnDownload(boolean verifyChecksumOnDownload) {
         this.verifyChecksumOnDownload = verifyChecksumOnDownload;
     }
 
+    /**
+     * Returns the longest allowed pre-signed URL lifetime.
+     *
+     * @return the limit, or {@code null} for none
+     */
     public @Nullable Duration getMaxPresignedExpiration() {
         return maxPresignedExpiration;
     }
 
+    /**
+     * Sets the longest allowed pre-signed URL lifetime.
+     *
+     * @param maxPresignedExpiration the limit, or {@code null} for none
+     * @throws IllegalArgumentException if zero or negative
+     */
     public void setMaxPresignedExpiration(@Nullable Duration maxPresignedExpiration) {
         if (maxPresignedExpiration != null
                 && (maxPresignedExpiration.isZero() || maxPresignedExpiration.isNegative())) {
@@ -98,34 +134,85 @@ public class FileKitProperties {
         this.maxPresignedExpiration = maxPresignedExpiration;
     }
 
+    /**
+     * Returns whether metrics are tagged with the bucket.
+     *
+     * @return {@code true} if enabled
+     */
     public boolean isMetricsIncludeBucket() { return metricsIncludeBucket; }
 
+    /**
+     * Sets whether metrics are tagged with the bucket.
+     *
+     * @param metricsIncludeBucket {@code true} to tag (adds cardinality)
+     */
     public void setMetricsIncludeBucket(boolean metricsIncludeBucket) {
         this.metricsIncludeBucket = metricsIncludeBucket;
     }
 
+    /**
+     * Returns the largest image, in pixels, that image operations decode.
+     *
+     * @return width times height
+     */
     public long getImageMaxPixels() {
         return imageMaxPixels;
     }
 
+    /**
+     * Sets the largest image, in pixels, that image operations decode.
+     *
+     * @param imageMaxPixels width times height; must be positive
+     * @throws IllegalArgumentException if not positive
+     */
     public void setImageMaxPixels(long imageMaxPixels) {
         this.imageMaxPixels = ImageIOLimits.requirePositive(imageMaxPixels);
     }
 
+    /**
+     * Returns the temp file directory.
+     *
+     * @return the directory, or {@code null} for the system temp directory
+     */
     public @Nullable Path getTempDirectory() { return tempDirectory; }
 
+    /**
+     * Sets the temp file directory; it must exist and be writable.
+     *
+     * @param tempDirectory the directory, or {@code null} for the system temp directory
+     */
     public void setTempDirectory(@Nullable Path tempDirectory) {
         this.tempDirectory = tempDirectory;
     }
 
+    /**
+     * Returns whether checksum deduplication is enabled.
+     *
+     * @return {@code true} if enabled
+     */
     public boolean isDeduplicationEnabled() { return deduplicationEnabled; }
 
+    /**
+     * Sets whether checksum deduplication is enabled.
+     *
+     * @param deduplicationEnabled {@code true} to reuse files with the same checksum
+     */
     public void setDeduplicationEnabled(boolean deduplicationEnabled) {
         this.deduplicationEnabled = deduplicationEnabled;
     }
 
+    /**
+     * Returns whether startup requires a real encryptor bean.
+     *
+     * @return {@code true} if required
+     */
     public boolean isEncryptionRequired() { return encryptionRequired; }
 
+    /**
+     * Sets whether startup requires a real encryptor bean.
+     *
+     * @param encryptionRequired {@code true} to fail startup without one
+     */
     public void setEncryptionRequired(boolean encryptionRequired) {
         this.encryptionRequired = encryptionRequired;
     }

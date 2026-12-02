@@ -17,6 +17,12 @@ public record FileLocation(
         String objectKey,
         Enum<?> storageType
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if a component is null
+     * @throws IllegalArgumentException if the bucket name or object key is invalid
+     */
     public FileLocation {
         Objects.requireNonNull(bucket, "bucket");
         Objects.requireNonNull(objectKey, "objectKey");

@@ -23,6 +23,12 @@ public record ResizeOption(
 
     private static final float DEFAULT_QUALITY = 0.85f;
 
+    /**
+     * Validates the components.
+     *
+     * @throws IllegalArgumentException if a target size is not positive or {@code quality} is outside 0.0 to 1.0
+     * @throws NullPointerException if {@code scaleMode} is null
+     */
     public ResizeOption {
         if (targetWidth <= 0) {
             throw new IllegalArgumentException("targetWidth must be positive: " + targetWidth);
@@ -38,6 +44,10 @@ public record ResizeOption(
 
     /**
      * Creates a FIT resize option with default quality.
+     *
+     * @param width  maximum width in pixels
+     * @param height maximum height in pixels
+     * @return the option, keeping the original format
      */
     public static ResizeOption fit(int width, int height) {
         return new ResizeOption(width, height, ScaleMode.FIT, null, DEFAULT_QUALITY);
@@ -45,6 +55,10 @@ public record ResizeOption(
 
     /**
      * Creates a COVER resize option with default quality.
+     *
+     * @param width  target width in pixels
+     * @param height target height in pixels
+     * @return the option, keeping the original format
      */
     public static ResizeOption cover(int width, int height) {
         return new ResizeOption(width, height, ScaleMode.COVER, null, DEFAULT_QUALITY);
@@ -52,6 +66,10 @@ public record ResizeOption(
 
     /**
      * Creates an EXACT resize option with default quality.
+     *
+     * @param width  target width in pixels
+     * @param height target height in pixels
+     * @return the option, keeping the original format
      */
     public static ResizeOption exact(int width, int height) {
         return new ResizeOption(width, height, ScaleMode.EXACT, null, DEFAULT_QUALITY);
@@ -59,6 +77,9 @@ public record ResizeOption(
 
     /**
      * Creates a FIT thumbnail option where both dimensions are the same max size.
+     *
+     * @param maxDimension maximum width and height in pixels
+     * @return the option, keeping the original format
      */
     public static ResizeOption thumbnail(int maxDimension) {
         return fit(maxDimension, maxDimension);

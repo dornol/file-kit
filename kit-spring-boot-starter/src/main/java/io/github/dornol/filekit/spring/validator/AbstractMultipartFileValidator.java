@@ -22,10 +22,16 @@ public abstract class AbstractMultipartFileValidator<T> implements ConstraintVal
     /** Shared validation support — subclasses use this to access annotation configuration. */
     protected final BaseFileValidationSupport<T> support;
 
+    /** Creates the validator with no default size limit. */
     protected AbstractMultipartFileValidator() {
         this(0);
     }
 
+    /**
+     * Creates the validator.
+     *
+     * @param defaultMaxSize limit in bytes used when the annotation's {@code maxSize} is 0 (0 = no limit)
+     */
     protected AbstractMultipartFileValidator(long defaultMaxSize) {
         this.support = new BaseFileValidationSupport<>(this, defaultMaxSize);
     }

@@ -21,6 +21,12 @@ public record ArchiveEntry(
         @Nullable Instant lastModified,
         boolean directory
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if {@code path} is null
+     * @throws IllegalArgumentException if a size is negative
+     */
     public ArchiveEntry {
         Objects.requireNonNull(path, "path");
         if (compressedSize < 0) {

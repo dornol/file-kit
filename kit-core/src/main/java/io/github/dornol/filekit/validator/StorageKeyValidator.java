@@ -10,6 +10,10 @@ public final class StorageKeyValidator {
 
     /**
      * Validates a relative object key such as {@code 2026/08/file.txt}.
+     *
+     * @param objectKey the key to check
+     * @throws NullPointerException if {@code objectKey} is null
+     * @throws IllegalArgumentException if the key is not a safe relative path
      */
     public static void validate(String objectKey) {
         Objects.requireNonNull(objectKey, "objectKey");

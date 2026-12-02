@@ -12,16 +12,36 @@ import org.jspecify.annotations.Nullable;
  */
 public interface FileValidationCallbacks<T> {
 
-    /** Returns {@code true} if validation should be skipped (e.g. empty array). */
+    /**
+     * Returns {@code true} if validation should be skipped (e.g. empty array).
+     *
+     * @param value the value to validate
+     * @return {@code true} to skip validation
+     */
     boolean isValidationNotRequired(T value);
 
-    /** Returns {@code true} if the file is empty (zero bytes). */
+    /**
+     * Returns {@code true} if the file is empty (zero bytes).
+     *
+     * @param value the value to validate
+     * @return {@code true} if empty
+     */
     boolean isFileEmpty(T value);
 
-    /** Returns {@code true} if the file exceeds the configured max size. */
+    /**
+     * Returns {@code true} if the file exceeds the configured max size.
+     *
+     * @param value the value to validate
+     * @return {@code true} if too large
+     */
     boolean isFileSizeExceeded(T value);
 
-    /** Returns {@code true} if the filename is safe (no path traversal, reasonable length). */
+    /**
+     * Returns {@code true} if the filename is safe (no path traversal, reasonable length).
+     *
+     * @param value the value to validate
+     * @return {@code true} if the filename is acceptable
+     */
     boolean isValidFilename(T value);
 
     /**

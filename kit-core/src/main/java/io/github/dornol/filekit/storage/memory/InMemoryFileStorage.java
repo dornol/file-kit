@@ -37,7 +37,11 @@ public class InMemoryFileStorage implements FileStorage {
     private final Enum<?> storageType;
     private final Map<String, byte[]> store = new ConcurrentHashMap<>();
 
-    /** @param storageType enum constant identifying this storage backend */
+    /**
+     * Creates an empty in-memory storage.
+     *
+     * @param storageType enum constant identifying this storage backend
+     */
     public InMemoryFileStorage(Enum<?> storageType) {
         this.storageType = storageType;
     }
@@ -83,6 +87,8 @@ public class InMemoryFileStorage implements FileStorage {
 
     /**
      * Returns the number of files currently stored.
+     *
+     * @return the stored file count
      */
     public int size() {
         return store.size();

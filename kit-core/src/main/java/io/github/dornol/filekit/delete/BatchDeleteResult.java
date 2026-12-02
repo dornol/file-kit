@@ -15,6 +15,7 @@ public record BatchDeleteResult(
         List<String> succeeded,
         Map<String, String> failed
 ) {
+    /** Copies both collections. */
     public BatchDeleteResult {
         succeeded = List.copyOf(succeeded);
         failed = Map.copyOf(failed);
@@ -22,6 +23,8 @@ public record BatchDeleteResult(
 
     /**
      * Returns the total number of requested deletions.
+     *
+     * @return {@code succeeded().size() + failed().size()}
      */
     public int totalRequested() {
         return succeeded.size() + failed.size();
@@ -29,6 +32,8 @@ public record BatchDeleteResult(
 
     /**
      * Returns {@code true} if all deletions succeeded.
+     *
+     * @return {@code true} if nothing failed
      */
     public boolean allSucceeded() {
         return failed.isEmpty();

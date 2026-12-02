@@ -10,16 +10,49 @@ import io.github.dornol.filekit.domain.FileMetadata;
  */
 public interface FileEventListener {
 
+    /**
+     * Called after an upload has been stored and its metadata saved.
+     *
+     * @param metadata the saved metadata
+     */
     default void onUploaded(FileMetadata metadata) {}
 
+    /**
+     * Called when a download's content stream has been opened and is returned to the caller.
+     *
+     * @param metadata the downloaded file's metadata
+     */
     default void onDownloaded(FileMetadata metadata) {}
 
+    /**
+     * Called after a file has been deleted.
+     *
+     * @param metadata the metadata the file had before deletion
+     */
     default void onDeleted(FileMetadata metadata) {}
 
+    /**
+     * Called after a file has been copied.
+     *
+     * @param source the original file
+     * @param copy   the new copy
+     */
     default void onCopied(FileMetadata source, FileMetadata copy) {}
 
+    /**
+     * Called after a file has been moved.
+     *
+     * @param source the file before the move
+     * @param moved  the file after the move
+     */
     default void onMoved(FileMetadata source, FileMetadata moved) {}
 
+    /**
+     * Called after a file has been renamed.
+     *
+     * @param before the metadata before the rename
+     * @param after  the metadata after the rename
+     */
     default void onRenamed(FileMetadata before, FileMetadata after) {}
 
     /**
@@ -59,6 +92,8 @@ public interface FileEventListener {
      *
      * <p>Exceptions thrown from this method are swallowed and logged at WARN.
      *
+     * @param metadata the metadata that would have been saved (not persisted)
+     * @param cause    why the upload failed
      * @since 0.1.14
      */
     default void onUploadFailed(FileMetadata metadata, Throwable cause) {}

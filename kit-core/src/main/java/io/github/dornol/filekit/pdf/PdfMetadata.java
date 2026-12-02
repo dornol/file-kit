@@ -20,6 +20,11 @@ public record PdfMetadata(
         @Nullable String creator,
         @Nullable Instant creationDate
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws IllegalArgumentException if {@code pageCount} is negative
+     */
     public PdfMetadata {
         if (pageCount < 0) {
             throw new IllegalArgumentException("pageCount must not be negative: " + pageCount);

@@ -29,6 +29,11 @@ public record CropOption(
 
     private static final float DEFAULT_QUALITY = 0.85f;
 
+    /**
+     * Validates each value on its own; the region is checked against the image when cropping.
+     *
+     * @throws IllegalArgumentException if an offset is negative, a size is not positive, or {@code quality} is outside 0.0 to 1.0
+     */
     public CropOption {
         if (x < 0) {
             throw new IllegalArgumentException("x must be non-negative: " + x);
@@ -47,7 +52,15 @@ public record CropOption(
         }
     }
 
-    /** Creates a crop option with default quality, keeping the original format. */
+    /**
+     * Creates a crop option with default quality, keeping the original format.
+     *
+     * @param x      left offset in pixels
+     * @param y      top offset in pixels
+     * @param width  crop width in pixels
+     * @param height crop height in pixels
+     * @return the option, with quality 0.85
+     */
     public static CropOption of(int x, int y, int width, int height) {
         return new CropOption(x, y, width, height, null, DEFAULT_QUALITY);
     }

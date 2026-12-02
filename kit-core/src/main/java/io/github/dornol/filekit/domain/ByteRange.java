@@ -11,6 +11,11 @@ import io.github.dornol.filekit.storage.FileStorageException;
  */
 public record ByteRange(long start, long end, long totalSize) {
 
+    /**
+     * Validates the range against the total size.
+     *
+     * @throws IllegalArgumentException if the range is empty, negative or beyond {@code totalSize}
+     */
     public ByteRange {
         if (totalSize <= 0) {
             throw new IllegalArgumentException("totalSize must be positive: " + totalSize);
@@ -28,6 +33,8 @@ public record ByteRange(long start, long end, long totalSize) {
 
     /**
      * Returns the number of bytes in this range.
+     *
+     * @return {@code end - start + 1}
      */
     public long length() {
         return end - start + 1;
@@ -35,6 +42,8 @@ public record ByteRange(long start, long end, long totalSize) {
 
     /**
      * Returns the Content-Range header value (e.g. "bytes 0-499/1000").
+     *
+     * @return the header value
      */
     public String toContentRangeHeader() {
         return "bytes " + start + "-" + end + "/" + totalSize;

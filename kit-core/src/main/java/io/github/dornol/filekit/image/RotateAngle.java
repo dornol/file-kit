@@ -9,8 +9,11 @@ package io.github.dornol.filekit.image;
  */
 public enum RotateAngle {
 
+    /** 90 degrees clockwise. */
     DEGREES_90(90),
+    /** 180 degrees. */
     DEGREES_180(180),
+    /** 270 degrees clockwise (90 counter-clockwise). */
     DEGREES_270(270);
 
     private final int degrees;
@@ -19,6 +22,11 @@ public enum RotateAngle {
         this.degrees = degrees;
     }
 
+    /**
+     * Returns the angle in degrees.
+     *
+     * @return 90, 180 or 270
+     */
     public int degrees() {
         return degrees;
     }

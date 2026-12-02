@@ -12,6 +12,10 @@ import java.util.Calendar;
  */
 public class PdfBoxMetadataExtractor implements PdfMetadataExtractor {
 
+    /** Creates an extractor. */
+    public PdfBoxMetadataExtractor() {
+    }
+
     @Override
     public PdfMetadata extract(byte[] pdfBytes) {
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {

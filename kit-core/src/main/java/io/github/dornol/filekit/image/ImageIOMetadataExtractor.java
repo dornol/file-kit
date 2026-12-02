@@ -14,6 +14,10 @@ import java.util.Iterator;
  */
 public class ImageIOMetadataExtractor implements ImageMetadataExtractor {
 
+    /** Creates an extractor. */
+    public ImageIOMetadataExtractor() {
+    }
+
     @Override
     public ImageMetadata extract(byte[] imageBytes) {
         try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(imageBytes))) {

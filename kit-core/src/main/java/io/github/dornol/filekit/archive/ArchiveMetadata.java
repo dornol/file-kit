@@ -14,6 +14,11 @@ public record ArchiveMetadata(
         long totalUncompressedSize,
         List<ArchiveEntry> entries
 ) {
+    /**
+     * Validates the components and copies {@code entries}.
+     *
+     * @throws IllegalArgumentException if a count or size is negative
+     */
     public ArchiveMetadata {
         if (entryCount < 0) {
             throw new IllegalArgumentException("entryCount must not be negative: " + entryCount);

@@ -36,6 +36,7 @@ public class FileRenameService {
         this.eventPublisher = Objects.requireNonNull(b.eventPublisher, "eventPublisher");
     }
 
+    /** Builder for {@link FileRenameService}. */
     public static final class Builder {
 
         private final FileMetadataRepository metadataRepository;
@@ -45,12 +46,22 @@ public class FileRenameService {
             this.metadataRepository = Objects.requireNonNull(metadataRepository, "metadataRepository");
         }
 
-        /** @param eventPublisher publisher for file lifecycle events */
+        /**
+         * Sets the event publisher (default: no listeners).
+         *
+         * @param eventPublisher publisher for file lifecycle events
+         * @return this builder
+         */
         public Builder eventPublisher(FileEventPublisher eventPublisher) {
             this.eventPublisher = eventPublisher;
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link FileRenameService}
+         */
         public FileRenameService build() {
             return new FileRenameService(this);
         }

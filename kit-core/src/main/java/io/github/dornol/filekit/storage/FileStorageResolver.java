@@ -15,6 +15,8 @@ public class FileStorageResolver {
     private final Map<Enum<?>, FileStorage> storageMap;
 
     /**
+     * Creates a resolver over the given backends.
+     *
      * @param storages available storage implementations; each must have a unique
      *                 {@link FileStorage#getStorageType() storageType}
      */
@@ -31,6 +33,13 @@ public class FileStorageResolver {
                         }));
     }
 
+    /**
+     * Returns the backend registered for a storage type.
+     *
+     * @param storageType the storage type
+     * @return the backend
+     * @throws FileStorageException with {@link FileStorageException#STORAGE_NOT_FOUND} if none is registered
+     */
     public FileStorage resolve(Enum<?> storageType) {
         FileStorage storage = storageMap.get(storageType);
         if (storage == null) {

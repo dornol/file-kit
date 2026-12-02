@@ -18,6 +18,8 @@ public class QuotaChecker {
     private final QuotaUsageProvider usageProvider;
 
     /**
+     * Creates a checker from a limit and a usage source.
+     *
      * @param policy        provides the maximum allowed bytes
      * @param usageProvider provides the current bytes used
      */

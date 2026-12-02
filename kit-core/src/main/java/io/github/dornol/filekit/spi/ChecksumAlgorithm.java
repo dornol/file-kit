@@ -16,10 +16,15 @@ package io.github.dornol.filekit.spi;
  */
 public enum ChecksumAlgorithm {
 
+    /** MD5 (legacy compatibility only). */
     MD5("MD5"),
+    /** SHA-1 (legacy compatibility only). */
     SHA_1("SHA-1"),
+    /** SHA-256. */
     SHA_256("SHA-256"),
+    /** SHA-384. */
     SHA_384("SHA-384"),
+    /** SHA-512. */
     SHA_512("SHA-512");
 
     private final String standardName;
@@ -31,6 +36,8 @@ public enum ChecksumAlgorithm {
     /**
      * Returns the standard algorithm name recognized by
      * {@link java.security.MessageDigest#getInstance(String)}.
+     *
+     * @return the JCA algorithm name, e.g. {@code "SHA-256"}
      */
     public String standardName() {
         return standardName;

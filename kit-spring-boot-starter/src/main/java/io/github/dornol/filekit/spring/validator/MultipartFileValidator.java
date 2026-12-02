@@ -15,11 +15,21 @@ public class MultipartFileValidator extends AbstractMultipartFileValidator<Multi
 
     private final FileValidationHelper helper;
 
-    /** @param helper validation helper for file checks */
+    /**
+     * Creates the validator with no default size limit.
+     *
+     * @param helper validation helper for file checks
+     */
     public MultipartFileValidator(FileValidationHelper helper) {
         this(helper, 0);
     }
 
+    /**
+     * Creates the validator.
+     *
+     * @param helper         validation helper for file checks
+     * @param defaultMaxSize limit in bytes used when the annotation's {@code maxSize} is 0 ({@code file-kit.max-upload-size})
+     */
     @Autowired
     public MultipartFileValidator(FileValidationHelper helper,
                                   @Value("${file-kit.max-upload-size:0}") long defaultMaxSize) {

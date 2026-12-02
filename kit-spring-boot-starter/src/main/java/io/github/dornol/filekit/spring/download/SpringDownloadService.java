@@ -52,6 +52,7 @@ public class SpringDownloadService {
         this.tempDirectory = b.tempDirectory;
     }
 
+    /** Builder for {@link SpringDownloadService}. */
     public static final class Builder {
 
         private final FileMetadataRepository metadataRepository;
@@ -65,7 +66,12 @@ public class SpringDownloadService {
             this.storageResolver = Objects.requireNonNull(storageResolver, "storageResolver");
         }
 
-        /** @param fileEncryptor encryptor for at-rest decryption */
+        /**
+         * Sets the encryptor used to decrypt stored content (default: none).
+         *
+         * @param fileEncryptor encryptor for at-rest decryption
+         * @return this builder
+         */
         public Builder fileEncryptor(FileEncryptor fileEncryptor) {
             this.fileEncryptor = fileEncryptor;
             return this;
@@ -75,6 +81,8 @@ public class SpringDownloadService {
          * Directory for decryption temp files ({@code null}: system default).
          * Same as {@code FileDownloadService.Builder#tempDirectory}.
          *
+         * @param tempDirectory an existing directory, or {@code null} for the system temp directory
+         * @return this builder
          * @since 0.2.4
          */
         public Builder tempDirectory(@Nullable Path tempDirectory) {
@@ -82,11 +90,23 @@ public class SpringDownloadService {
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link SpringDownloadService}
+         */
         public SpringDownloadService build() {
             return new SpringDownloadService(this);
         }
     }
 
+    /**
+     * Loads a file as a Spring {@link Resource}, decrypting it when an encryptor is configured.
+     *
+     * @param fileKey key of the file
+     * @return the resource; a decrypted resource reads from a temp file that is deleted when its stream is closed
+     * @throws io.github.dornol.filekit.storage.FileStorageException if the file or its storage is not found, or loading fails
+     */
     public Resource loadResource(String fileKey) {
         FileMetadata metadata = metadataRepository.getByKey(fileKey);
         FileStorage storage = storageResolver.resolve(metadata.location().storageType());

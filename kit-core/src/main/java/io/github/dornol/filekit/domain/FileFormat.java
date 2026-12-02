@@ -14,6 +14,12 @@ public record FileFormat(
         String extension,
         String primaryType
 ) {
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if a component is null
+     * @throws IllegalArgumentException if a component is blank or contains control characters
+     */
     public FileFormat {
         Objects.requireNonNull(mimeType, "mimeType");
         Objects.requireNonNull(extension, "extension");

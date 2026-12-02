@@ -42,6 +42,7 @@ public final class TempFileBuffer implements Closeable {
      * prefix and a {@code .tmp} suffix.
      *
      * @param prefix temp file name prefix (must not be null)
+     * @return a buffer backed by the new file
      * @throws IOException          if the file cannot be created
      * @throws NullPointerException if {@code prefix} is null
      */
@@ -60,6 +61,7 @@ public final class TempFileBuffer implements Closeable {
      *
      * @param directory directory to create the temp file in, or {@code null} for system temp
      * @param prefix    temp file name prefix (must not be null)
+     * @return a buffer backed by the new file
      * @throws IOException          if the file cannot be created
      * @throws NullPointerException if {@code prefix} is null
      * @since 0.1.25
@@ -76,7 +78,11 @@ public final class TempFileBuffer implements Closeable {
         this.path = path;
     }
 
-    /** Returns the underlying path. Remains non-null after {@link #close()}. */
+    /**
+     * Returns the underlying path. Remains non-null after {@link #close()}.
+     *
+     * @return the temp file path
+     */
     public Path path() {
         return path;
     }

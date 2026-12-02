@@ -29,12 +29,24 @@ public record WatermarkOption(
         float quality
 ) {
 
-    public enum WatermarkType { TEXT, IMAGE }
+    /** Kind of watermark. */
+    public enum WatermarkType {
+        /** Rendered text. */
+        TEXT,
+        /** An overlay image. */
+        IMAGE
+    }
 
     private static final float DEFAULT_QUALITY = 0.85f;
     private static final int DEFAULT_FONT_SIZE = 24;
     private static final String DEFAULT_FONT_NAME = "SansSerif";
 
+    /**
+     * Validates the components.
+     *
+     * @throws NullPointerException if {@code type} or {@code position} is null
+     * @throws IllegalArgumentException if the text or overlay required by the type is missing, or a numeric value is out of range
+     */
     public WatermarkOption {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(position, "position");
@@ -57,6 +69,11 @@ public record WatermarkOption(
 
     /**
      * Creates a text watermark option with defaults.
+     *
+     * @param text     the text to draw
+     * @param position where to place it
+     * @param opacity  0.0 (invisible) to 1.0 (opaque)
+     * @return the option, using SansSerif 24 and the original format
      */
     public static WatermarkOption text(String text, WatermarkPosition position, float opacity) {
         return new WatermarkOption(WatermarkType.TEXT, text, null, position, opacity,
@@ -65,6 +82,11 @@ public record WatermarkOption(
 
     /**
      * Creates an image watermark option with defaults.
+     *
+     * @param overlay  encoded overlay image bytes
+     * @param position where to place it
+     * @param opacity  0.0 (invisible) to 1.0 (opaque)
+     * @return the option, keeping the original format
      */
     public static WatermarkOption image(byte[] overlay, WatermarkPosition position, float opacity) {
         return new WatermarkOption(WatermarkType.IMAGE, null, overlay, position, opacity,

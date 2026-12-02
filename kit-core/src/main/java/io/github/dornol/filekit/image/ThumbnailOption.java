@@ -14,6 +14,11 @@ public record ThumbnailOption(int maxDimension, @Nullable String outputFormat, f
     private static final float DEFAULT_QUALITY = 0.8f;
     private static final int DEFAULT_MAX_DIMENSION = 200;
 
+    /**
+     * Validates the components.
+     *
+     * @throws IllegalArgumentException if {@code maxDimension} is not positive or {@code quality} is outside 0.0 to 1.0
+     */
     public ThumbnailOption {
         if (maxDimension <= 0) {
             throw new IllegalArgumentException("maxDimension must be positive: " + maxDimension);
@@ -25,6 +30,8 @@ public record ThumbnailOption(int maxDimension, @Nullable String outputFormat, f
 
     /**
      * Creates a default thumbnail option (200px, 0.8 quality).
+     *
+     * @return the default option
      */
     public static ThumbnailOption defaults() {
         return new ThumbnailOption(DEFAULT_MAX_DIMENSION, null, DEFAULT_QUALITY);
@@ -32,6 +39,9 @@ public record ThumbnailOption(int maxDimension, @Nullable String outputFormat, f
 
     /**
      * Creates a thumbnail option with the specified max dimension.
+     *
+     * @param maxDimension maximum width or height in pixels
+     * @return the option, with quality 0.8 and the original format
      */
     public static ThumbnailOption ofSize(int maxDimension) {
         return new ThumbnailOption(maxDimension, null, DEFAULT_QUALITY);
