@@ -121,4 +121,41 @@ class TikaMediaTypeDetectorTest {
 
         assertEquals("image/png", detector.detect("ok.png", noMark));
     }
+
+    // ── Stream handling across Tika versions ──
+    // Tika 4 no longer resets a plain InputStream after detection, so a second
+    // pass on the caller's stream saw nothing and every signature format came
+    // back as application/octet-stream.
+
+    @Test
+    void consumingPlainStream_bothPassesSeeTheSameBytes() throws IOException {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        InputStream plain = new ByteArrayInputStream(png);
+
+        assertEquals("image/png", detector.detect("image.png", plain));
+    }
+
+    @Test
+    void callerStream_isNotClosed() throws IOException {
+        boolean[] closed = {false};
+        InputStream tracked = new FilterInputStream(new ByteArrayInputStream("%PDF-1.4".getBytes(StandardCharsets.US_ASCII))) {
+            @Override public void close() throws IOException {
+                closed[0] = true;
+                super.close();
+            }
+        };
+
+        assertEquals("application/pdf", detector.detect("doc.pdf", tracked));
+        assertFalse(closed[0], "the caller opened the stream and must close it");
+    }
+
+    @Test
+    void sameDetector_repeatedCalls_areStable() throws IOException {
+        byte[] gif = {0x47, 0x49, 0x46, 0x38, 0x39, 0x61};
+        for (int i = 0; i < 20; i++) {
+            assertEquals("image/gif", detector.detect("a.gif", new ByteArrayInputStream(gif)));
+            assertEquals("application/octet-stream",
+                    detector.detect("a.gif", new ByteArrayInputStream(new byte[]{1, 2, 3, 4})));
+        }
+    }
 }

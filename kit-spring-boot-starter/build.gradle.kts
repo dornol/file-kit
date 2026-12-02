@@ -19,6 +19,9 @@ repositories {
 // compiled as published. Unset = tests run on the catalog's Spring Boot version.
 val bootTestVersion: String? = providers.gradleProperty("bootTestVersion").orNull
 val bootTestIsBoot3 = bootTestVersion?.startsWith("3.") == true
+// Tika is compileOnly, so applications bring their own 3.x or 4.x:
+// `-PtikaTestVersion=3.3.2` runs the tests against that version instead.
+val tikaTestVersion: String? = providers.gradleProperty("tikaTestVersion").orNull
 
 dependencies {
     api(project(":kit-core"))
@@ -69,7 +72,11 @@ dependencies {
     }
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.assertj.core)
-    testImplementation(libs.tika.core)
+    if (tikaTestVersion != null) {
+        testImplementation("org.apache.tika:tika-core") { version { strictly(tikaTestVersion) } }
+    } else {
+        testImplementation(libs.tika.core)
+    }
     testImplementation(libs.pdfbox)
     testImplementation(libs.micrometer.core)
     testImplementation(libs.micrometer.test)

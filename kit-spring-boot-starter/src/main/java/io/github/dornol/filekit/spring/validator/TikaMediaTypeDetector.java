@@ -2,11 +2,12 @@ package io.github.dornol.filekit.spring.validator;
 
 import io.github.dornol.filekit.validator.MediaTypeDetector;
 import org.apache.tika.Tika;
+import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.mime.MimeTypeException;
 import org.apache.tika.mime.MimeTypes;
 import org.jspecify.annotations.Nullable;
 
-import java.io.BufferedInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -35,17 +36,36 @@ public class TikaMediaTypeDetector implements MediaTypeDetector {
         if (inputStream == null || filename == null) {
             return tika.detect(inputStream, filename);
         }
-        // Detectors mark/reset; make sure that works so both passes see the same bytes.
-        InputStream in = inputStream.markSupported() ? inputStream : new BufferedInputStream(inputStream);
-        String withName = tika.detect(in, filename);
-        if (OCTET_STREAM.equals(withName)) {
+        // Both passes must see the same bytes. Tika 4 no longer resets a plain
+        // InputStream after detection (Tika 3 did), but every detector resets a
+        // TikaInputStream on both versions. Closing it releases any temporary
+        // resources; the shield keeps the caller's stream open.
+        TikaInputStream in = TikaInputStream.get(new CloseShieldInputStream(inputStream));
+        try {
+            String withName = tika.detect(in, filename);
+            if (OCTET_STREAM.equals(withName)) {
+                return withName;
+            }
+            String byContent = tika.detect(in);
+            if (OCTET_STREAM.equals(byContent) && hasMagic(withName)) {
+                return OCTET_STREAM;
+            }
             return withName;
+        } finally {
+            in.close();
         }
-        String byContent = tika.detect(in);
-        if (OCTET_STREAM.equals(byContent) && hasMagic(withName)) {
-            return OCTET_STREAM;
+    }
+
+    /** Leaves closing the stream to whoever opened it. */
+    private static final class CloseShieldInputStream extends FilterInputStream {
+        CloseShieldInputStream(InputStream in) {
+            super(in);
         }
-        return withName;
+
+        @Override
+        public void close() {
+            // intentionally not closing the wrapped stream
+        }
     }
 
     private boolean hasMagic(String mimeType) {
