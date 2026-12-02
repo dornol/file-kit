@@ -1,11 +1,16 @@
 package io.github.dornol.filekit.validator;
 
+import io.github.dornol.filekit.domain.FileSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -105,5 +110,36 @@ class ImageDimensionValidatorTest {
     void validateAll_nullFiles_throws() {
         assertThrows(NullPointerException.class,
                 () -> validator.validateAll(null, 0, 0, 0, 0));
+    }
+
+    // ── Malformed headers make ImageIO readers throw unchecked exceptions ──
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            // Found by fuzzing ImageIO-written files with flipped header bytes
+            "corrupt bmp (NegativeArraySizeException), 424d8e02000000000067360000d628000000140000000a00000001001800000000005802000000000000000000000000d100000000000000000000000000000000000000000000000000000000",
+            "corrupt gif (IndexOutOfBoundsException), 47494638396114000a00f000980000000000003b0000000014000a004008190001081c48b0a0",
+    })
+    void malformedHeader_isNotReadable_notAnException(String label, String hex) {
+        TestFileSource corrupt = new TestFileSource("image.bin", HexFormat.of().parseHex(hex));
+
+        assertEquals(ValidationMessageKeys.IMAGE_NOT_READABLE,
+                validator.validate(corrupt, 1, 0, 1, 0), label);
+    }
+
+    @Test
+    void streamThrowingUnchecked_isNotReadable() {
+        FileSource broken = new FileSource() {
+            @Override public String getOriginalFilename() { return "x.png"; }
+            @Override public InputStream getInputStream() {
+                return new InputStream() {
+                    @Override public int read() { throw new IllegalStateException("boom"); }
+                };
+            }
+            @Override public long getSize() { return 1; }
+            @Override public boolean isEmpty() { return false; }
+        };
+
+        assertEquals(ValidationMessageKeys.IMAGE_NOT_READABLE, validator.validate(broken, 1, 0, 1, 0));
     }
 }

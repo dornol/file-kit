@@ -150,4 +150,11 @@ class MediaTypeValidatorTest {
 
         assertNull(real.validate(new TestFileSource("photo.jpg", jpeg), allowed));
     }
+
+    @Test
+    void mediaTypeComparison_isCaseInsensitive() {
+        MediaTypeValidator upper = new MediaTypeValidator((fn, is) -> "IMAGE/JPEG");
+
+        assertNull(upper.validate(new TestFileSource("photo.jpg", new byte[]{1}), allowed));
+    }
 }

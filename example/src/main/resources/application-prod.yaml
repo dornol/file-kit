@@ -25,6 +25,9 @@ file-kit:
   metrics-include-bucket: ${FILE_KIT_METRICS_INCLUDE_BUCKET:false}
 
 app:
+  local-storage:
+    # Required: a durable directory (not the OS temp directory)
+    base-dir: ${LOCAL_STORAGE_DIR}
   clamav:
     enabled: ${CLAMAV_ENABLED:true}
     host: ${CLAMAV_HOST}

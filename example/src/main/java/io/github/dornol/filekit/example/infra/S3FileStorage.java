@@ -11,6 +11,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -84,6 +85,10 @@ public class S3FileStorage implements FileStorage, StorageHealthCheck {
                     .bucket(metadata.location().bucket())
                     .key(metadata.location().objectKey())
                     .build());
+        } catch (NoSuchKeyException e) {
+            throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
+                    "S3 object not found: bucket=" + metadata.location().bucket()
+                            + ", key=" + metadata.location().objectKey(), e);
         } catch (RuntimeException e) {
             throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
                     "S3 download failed: bucket=" + metadata.location().bucket()

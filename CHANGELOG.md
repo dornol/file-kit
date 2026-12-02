@@ -108,6 +108,17 @@ All notable changes to this project are documented in this file.
   `LocalFileStorage`.
 - `Content-Disposition` `filename*` percent-encodes `*`, which RFC 5987 does
   not allow unencoded.
+- `ImageDimensionValidator` returns `IMAGE_NOT_READABLE` for malformed
+  headers on which ImageIO readers throw unchecked exceptions (found by
+  fuzzing: `NegativeArraySizeException` for BMP, `IndexOutOfBoundsException`
+  for GIF) instead of letting them escape validation.
+- `MediaTypeValidator` compares the detected type with the allow-list
+  case-insensitively, as it already did for the extension check.
+- Example: the S3 presigner now uses path-style access like the client
+  (presigned URLs for MinIO pointed at `bucket.localhost`); a missing S3
+  object is `FILE_NOT_FOUND` (404) instead of `DOWNLOAD_FAILED` (500); the
+  local storage directory is configurable (`app.local-storage.base-dir`,
+  required in the prod profile) instead of always under the OS temp dir.
 - Example: corrupt image/PDF/archive uploads and detected viruses map to
   422 instead of 500, scanner failures to 503, unsatisfiable ranges to 416.
 - `ClamAvVirusScanner` no longer blocks forever when clamd stops reading:
