@@ -11,6 +11,7 @@
 ## 2. Tests
 
 - [ ] `./gradlew clean build` 전체 통과
+- [ ] Spring Boot 3 호환 테스트 통과: `./gradlew :kit-spring-boot-starter:test -PbootTestVersion=3.5.16`
 - [ ] 새 기능에 대한 단위 테스트 작성 (mock 기반, 경계값 포함)
 - [ ] 새 기능에 대한 통합 테스트 작성 (InMemoryFileStorage 기반 full-flow)
 - [ ] 기존 테스트 중 느슨한 assertion 강화

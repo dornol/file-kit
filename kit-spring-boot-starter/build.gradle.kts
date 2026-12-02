@@ -14,6 +14,12 @@ repositories {
     mavenCentral()
 }
 
+// Optional compatibility test line: `-PbootTestVersion=3.5.16` runs the starter
+// tests against that Spring Boot BOM (enforced), while main classes stay
+// compiled as published. Unset = tests run on the catalog's Spring Boot version.
+val bootTestVersion: String? = providers.gradleProperty("bootTestVersion").orNull
+val bootTestIsBoot3 = bootTestVersion?.startsWith("3.") == true
+
 dependencies {
     api(project(":kit-core"))
 
@@ -32,6 +38,15 @@ dependencies {
     annotationProcessor(libs.spring.boot.configuration.processor)
 
     testImplementation(platform(libs.junit.bom))
+    // Tests run on Spring Boot 4 (spring-core 7.x via spring-boot-test). Align the
+    // whole Spring Framework test runtime to the Boot BOM so spring-web/webflux are
+    // not left at the 6.x compile baseline (mixed 6.x/7.x jars break MediaType etc.).
+    // The main compile classpath intentionally stays on the lowest supported version.
+    if (bootTestVersion != null) {
+        testImplementation(enforcedPlatform("org.springframework.boot:spring-boot-dependencies:$bootTestVersion"))
+    } else {
+        testImplementation(platform(libs.spring.boot.dependencies))
+    }
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.slf4j.simple)
     testImplementation(libs.jakarta.validation.api)
@@ -43,7 +58,10 @@ dependencies {
     testCompileOnly(libs.jackson.annotations)
     testImplementation(libs.spring.boot.autoconfigure)
     testImplementation("org.springframework.boot:spring-boot-actuator:${libs.versions.spring.boot.get()}")
-    testImplementation("org.springframework.boot:spring-boot-health:${libs.versions.spring.boot.get()}")
+    if (!bootTestIsBoot3) {
+        // Boot 4-only module (org.springframework.boot.health); absent on Boot 3.
+        testImplementation("org.springframework.boot:spring-boot-health:${libs.versions.spring.boot.get()}")
+    }
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.assertj.core)
     testImplementation(libs.tika.core)
@@ -123,6 +141,14 @@ mavenPublishing {
             connection = "scm:git:git://github.com/dornol/file-kit.git"
             developerConnection = "scm:git:ssh://git@github.com/dornol/file-kit.git"
         }
+    }
+}
+
+if (bootTestIsBoot3) {
+    // Health integration targets the Boot 4 health API only; on Boot 3 it is
+    // switched off by @ConditionalOnClass, so its unit tests cannot compile there.
+    sourceSets.test {
+        java.exclude("io/github/dornol/filekit/spring/actuate/**")
     }
 }
 

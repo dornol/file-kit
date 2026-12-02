@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `FileResponseBuilder` no longer streams the whole file in a `416 Range Not
+  Satisfiable` response; the body is dropped and an `InputStreamResource` /
+  `AutoCloseable` body is closed. The range resource now reports its own
+  `contentLength()` and closes the underlying stream if seeking fails.
+- Range responses no longer fail with `UnsupportedOperationException` when
+  download checksum verification is enabled: `ChecksumVerifyingInputStream.skip`
+  now reads (and hashes) the skipped bytes instead of throwing.
+- `FileTransferService` deletes the object already written to the target
+  storage when saving the copied metadata fails (for example because of a
+  unique checksum constraint), instead of leaving an orphan.
+- `ImageIOResizer` FIT mode no longer fails with a zero-pixel side for extreme
+  aspect ratios; each side is clamped to at least 1px.
+- Example `/files/{fileKey}/stream` no longer skips the range start twice.
+
+### Build
+- Starter tests now align the Spring Framework runtime to the Spring Boot BOM,
+  fixing a mixed spring-web 6.x / spring-core 7.x test classpath. The main
+  compile baseline for spring-web/webflux is unchanged.
+- CI now runs the starter tests on Spring Boot 3.5 as well
+  (`-PbootTestVersion=3.5.16`); auto-configuration tests verify the Boot 4-only
+  storage health indicator is skipped on Boot 3.
+
 ## [0.2.3] - 2026-08-13
 
 ### Added

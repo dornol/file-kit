@@ -16,7 +16,6 @@ import io.github.dornol.filekit.spi.FileMetadataRepository;
 import io.github.dornol.filekit.spi.QuotaPolicy;
 import io.github.dornol.filekit.spi.QuotaUsageProvider;
 import io.github.dornol.filekit.spring.download.SpringDownloadService;
-import io.github.dornol.filekit.spring.actuate.FileKitStorageHealthIndicator;
 import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageResolver;
 import io.github.dornol.filekit.storage.FileUploadCommand;
@@ -27,6 +26,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.ClassUtils;
 
 import java.io.InputStream;
 
@@ -39,6 +39,13 @@ class FileKitStorageAutoConfigurationTest {
 
     enum TestStorageType { LOCAL }
 
+    // Referenced by name: FileKitStorageHealthIndicator implements the Boot 4-only
+    // health API and cannot be loaded when these tests run on Spring Boot 3.
+    private static final String HEALTH_INDICATOR_BEAN = "fileKitStorageHealthIndicator";
+    private static final boolean BOOT4_HEALTH_PRESENT = ClassUtils.isPresent(
+            "org.springframework.boot.health.contributor.HealthIndicator",
+            FileKitStorageAutoConfigurationTest.class.getClassLoader());
+
     @Test
     void storageBeans_notRegistered_whenNoPortBeans() {
         contextRunner.run(context -> {
@@ -47,7 +54,7 @@ class FileKitStorageAutoConfigurationTest {
             assertThat(context).doesNotHaveBean(FileDownloadService.class);
             assertThat(context).doesNotHaveBean(FileDeleteService.class);
             assertThat(context).doesNotHaveBean(SpringDownloadService.class);
-            assertThat(context).doesNotHaveBean(FileKitStorageHealthIndicator.class);
+            assertThat(context).doesNotHaveBean(HEALTH_INDICATOR_BEAN);
         });
     }
 
@@ -74,7 +81,12 @@ class FileKitStorageAutoConfigurationTest {
                     assertThat(context).hasSingleBean(FileDownloadService.class);
                     assertThat(context).hasSingleBean(FileDeleteService.class);
                     assertThat(context).hasSingleBean(SpringDownloadService.class);
-                    assertThat(context).hasSingleBean(FileKitStorageHealthIndicator.class);
+                    if (BOOT4_HEALTH_PRESENT) {
+                        assertThat(context).hasBean(HEALTH_INDICATOR_BEAN);
+                    } else {
+                        // Boot 3: the Boot 4 health API is absent, so the indicator must be skipped
+                        assertThat(context).doesNotHaveBean(HEALTH_INDICATOR_BEAN);
+                    }
                 });
     }
 
