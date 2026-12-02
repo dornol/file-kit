@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `BucketNameValidator` (used by `FileLocation` and `FileUploadCommand`)
+  rejects bucket names made only of dots (`.`, `..`, `...`). They matched the
+  character pattern but are path segments, so a filesystem-backed storage
+  could resolve outside its bucket; `LocalFileStorage` already blocked this,
+  custom storages may not have.
 - `FilePartSource` streams `FilePart.content()` itself instead of calling
   `FilePart.transferTo(Path)`. Custom `FilePart` implementations or mocks must
   provide `content()`.

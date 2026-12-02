@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LocalFileStorageTest {
 
@@ -329,13 +332,18 @@ class LocalFileStorageTest {
     // ── Error keys match the operation ──────────────────────────────
 
     /**
-     * Object keys with ".." segments are rejected by FileLocation itself, but a
-     * bucket named ".." passes BucketNameValidator; the storage must catch it.
+     * FileLocation rejects ".." in both bucket and object key, so an escaping
+     * location cannot be built normally. The storage still checks resolved
+     * paths as defense in depth (e.g. metadata from a custom repository built
+     * around validation); a mock stands in for such a location.
      */
     private static FileMetadata escaping() {
+        FileLocation location = mock(FileLocation.class);
+        when(location.bucket()).thenReturn("..");
+        when(location.objectKey()).thenReturn("escape.txt");
+        doReturn(StorageType.LOCAL).when(location).storageType();
         return new FileMetadata("k", "f.txt", 1, "chk",
-                new FileFormat("text/plain", "txt", "text"),
-                new FileLocation("..", "escape.txt", StorageType.LOCAL));
+                new FileFormat("text/plain", "txt", "text"), location);
     }
 
     @Test
