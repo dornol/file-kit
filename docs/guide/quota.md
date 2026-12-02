@@ -34,7 +34,7 @@ When both are present, `QuotaChecker` is auto-configured and injected into `File
 
 ## Behavior
 
-- **Upload**: quota is checked **after deduplication** — dedup hits do not consume quota.
+- **Upload**: quota is checked **after deduplication** — with deduplication enabled, dedup hits do not consume quota. With it disabled (the default) every upload is checked.
 - **Copy / Move**: quota is checked against the **target** bucket.
 - **Exceeded**: throws `FileStorageException(QUOTA_EXCEEDED)`.
 - **Not registered**: skipped entirely (zero overhead).

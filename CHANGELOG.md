@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Checksum deduplication is now opt-in and disabled by default.** Each
+  upload gets its own key, metadata and stored object, so deleting one upload
+  no longer deletes the file for everyone who uploaded the same content, and
+  an upload no longer returns another uploader's filename and bucket. Enable
+  the previous behaviour with `FileUploadService.Builder#deduplication(true)`
+  or `file-kit.deduplication-enabled: true`. Do not keep a unique constraint on
+  the checksum column with deduplication disabled: identical uploads would be
+  rejected. The example's `checksum` column is no longer unique (fixing its
+  copy/move) and uses `findFirstByChecksum`.
 - `FilenameValidator` no longer rejects consecutive dots inside a name
   (`report..final.pdf`, `wait....png`): without a separator they cannot form a
   traversal. Names made only of dots and spaces (`.`, `..`, `...`, `".. "`)
@@ -18,6 +27,8 @@ All notable changes to this project are documented in this file.
   `video/mp4` must list the specific type.
 
 ### Added
+- `FileUploadService.Builder#deduplication(boolean)` and the
+  `file-kit.deduplication-enabled` property (both default `false`).
 - Decompression-bomb protection for image operations: every `ImageIO*`
   operation (and watermark overlays) reads width × height from the header and
   rejects images above a pixel limit with the new

@@ -17,7 +17,7 @@ public class FileMetadataRepositoryAdapter implements FileMetadataRepository {
 
     @Override
     public FileMetadata findByChecksum(String checksum) {
-        return jpaRepository.findByChecksum(checksum)
+        return jpaRepository.findFirstByChecksum(checksum)
                 .map(FileMetadataEntity::toDomain)
                 .orElse(null);
     }

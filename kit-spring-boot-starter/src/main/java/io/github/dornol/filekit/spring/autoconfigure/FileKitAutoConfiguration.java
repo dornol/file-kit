@@ -189,17 +189,20 @@ public class FileKitAutoConfiguration {
         long maxUploadSize = properties.getMaxUploadSize();
         VirusScanner virusScanner = virusScannerProvider.getIfAvailable();
         QuotaChecker quotaChecker = quotaCheckerProvider.getIfAvailable();
-        log.info("Registering FileUploadService (maxUploadSize={}, virusScanner={}, encryption={}, quota={})",
+        boolean deduplication = properties.isDeduplicationEnabled();
+        log.info("Registering FileUploadService (maxUploadSize={}, virusScanner={}, encryption={}, quota={}, deduplication={})",
                 maxUploadSize == 0 ? "unlimited" : maxUploadSize,
                 virusScanner != null ? virusScanner.getClass().getSimpleName() : "none",
                 fileEncryptor.getClass().getSimpleName(),
-                quotaChecker != null ? "enabled" : "none");
+                quotaChecker != null ? "enabled" : "none",
+                deduplication);
         return FileUploadService.builder(checksumCalculator, metadataRepository, formatExtractor, storageResolver)
                 .maxUploadSize(maxUploadSize)
                 .virusScanner(virusScanner)
                 .fileEncryptor(fileEncryptor)
                 .quotaChecker(quotaChecker)
                 .eventPublisher(eventPublisher)
+                .deduplication(deduplication)
                 .build();
     }
 

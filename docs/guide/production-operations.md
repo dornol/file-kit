@@ -29,8 +29,11 @@ unauthenticated demonstration controller.
 
 ## Metadata and object consistency
 
-- Add a unique database constraint on `checksum` when checksum deduplication
-  is enabled. Note that `FileTransferService.copy`/`move` intentionally create
+- Checksum deduplication is disabled by default. Leave it off when uploads
+  belong to different users or tenants: with it on, uploaders of the same
+  content share one key and see each other's filename and bucket.
+- Add a unique database constraint on `checksum` only when deduplication is
+  enabled (without it, identical uploads would be rejected). Note that `FileTransferService.copy`/`move` intentionally create
   a second record with the same checksum, so a strict unique constraint makes
   them fail (the copied object is cleaned up). Scope the constraint
   accordingly if you use the transfer service.

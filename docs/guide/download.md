@@ -14,7 +14,7 @@ The core service-level flow. `FileUploadService`, `FileDownloadService`, and `Fi
 2. Validate filename (length ≤ 200, no `..` / `/` / `\`).
 3. Copy content to a temp file while enforcing the actual byte count against `max-upload-size`.
 4. Virus scan if a `VirusScanner` bean is registered — reject if `INFECTED` or `ERROR`.
-5. Compute streaming checksum; if a file with the same checksum exists, return the existing metadata (dedup — **no quota consumed, no `onUploaded` event fired**).
+5. Compute streaming checksum. Only if deduplication is enabled (off by default): if a file with the same checksum exists, return the existing metadata (**no quota consumed, no `onUploaded` event fired**).
 6. Quota check (if `QuotaChecker` configured) — reject with `QUOTA_EXCEEDED`.
 7. Detect file format (MIME, extension).
 8. Delegate to `FileStorage.upload()` with an `InputStream`.

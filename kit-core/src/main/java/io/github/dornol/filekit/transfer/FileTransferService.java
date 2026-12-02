@@ -108,10 +108,10 @@ public class FileTransferService extends AbstractFileOperationService {
      * filename, checksum, and format.</p>
      *
      * <p>The copy is saved as a <em>second</em> metadata record with the same
-     * checksum as the source. A strict unique constraint on the checksum column
-     * (as suggested for upload deduplication) therefore makes copy (and
-     * {@link #move}) fail; scope such a constraint so that copies are allowed
-     * if you use this service. If metadata persistence fails for any reason,
+     * checksum as the source. A unique constraint on the checksum column
+     * (an option only with upload deduplication enabled) therefore makes copy
+     * (and {@link #move}) fail; scope such a constraint so that copies are
+     * allowed if you use this service. If metadata persistence fails for any reason,
      * the object already written to the target storage is deleted best-effort
      * and the repository's exception is propagated.</p>
      *

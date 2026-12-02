@@ -16,7 +16,7 @@ result.allSucceeded();    // true if no failures
 result.totalRequested();  // total count requested
 ```
 
-Deduplication applies per file — two files with identical content share existing metadata.
+If deduplication is enabled (off by default), it applies per file — two files with identical content share existing metadata.
 
 ## Batch delete
 

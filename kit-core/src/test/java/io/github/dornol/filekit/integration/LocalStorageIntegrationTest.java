@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,6 +46,7 @@ class LocalStorageIntegrationTest {
 
     private InMemoryMetadataRepository metadataRepository;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileDownloadService downloadService;
     private FileDeleteService deleteService;
 
@@ -59,6 +61,10 @@ class LocalStorageIntegrationTest {
                 new Sha256ChecksumCalculator(), metadataRepository,
                 is -> new FileFormat("application/octet-stream", "bin", "application"),
                 storageResolver).build();
+        dedupUploadService = FileUploadService.builder(
+                new Sha256ChecksumCalculator(), metadataRepository,
+                is -> new FileFormat("application/octet-stream", "bin", "application"),
+                storageResolver).deduplication(true).build();
         downloadService = FileDownloadService.builder(metadataRepository, storageResolver).build();
         deleteService = FileDeleteService.builder(metadataRepository, storageResolver).build();
     }
@@ -216,12 +222,33 @@ class LocalStorageIntegrationTest {
     class Deduplication {
 
         @Test
-        void duplicateContent_reusesExistingFile() throws IOException {
+        void duplicateContent_default_writesTwoFilesAndDeleteKeepsOther() throws IOException {
             byte[] content = "duplicate".getBytes();
 
             FileMetadata first = uploadService.upload(
                     new TestFileSource("first.bin", content), StorageType.LOCAL, "bucket");
             FileMetadata second = uploadService.upload(
+                    new TestFileSource("second.bin", content), StorageType.LOCAL, "bucket");
+
+            assertNotEquals(first.key(), second.key());
+            Path bucket = tempDir.resolve("bucket");
+            try (var files = Files.list(bucket)) {
+                assertEquals(2, files.count());
+            }
+
+            deleteService.delete(first.key());
+            try (InputStream download = downloadService.download(second.key()).content()) {
+                assertArrayEquals(content, download.readAllBytes());
+            }
+        }
+
+        @Test
+        void duplicateContent_dedupEnabled_reusesExistingFile() throws IOException {
+            byte[] content = "duplicate".getBytes();
+
+            FileMetadata first = dedupUploadService.upload(
+                    new TestFileSource("first.bin", content), StorageType.LOCAL, "bucket");
+            FileMetadata second = dedupUploadService.upload(
                     new TestFileSource("second.bin", content), StorageType.LOCAL, "bucket");
 
             assertEquals(first.key(), second.key());

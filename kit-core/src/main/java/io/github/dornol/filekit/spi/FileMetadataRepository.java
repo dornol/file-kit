@@ -13,7 +13,11 @@ import org.jspecify.annotations.Nullable;
 public interface FileMetadataRepository {
 
     /**
-     * Finds metadata by content checksum, used for deduplication.
+     * Finds metadata by content checksum. Called only when upload deduplication
+     * is enabled ({@code FileUploadService.Builder#deduplication(true)}).
+     *
+     * <p>Several records may share a checksum (copies, or uploads made while
+     * deduplication was disabled); return any one of them, do not fail.</p>
      *
      * @param checksum content checksum
      * @return matching metadata, or {@code null} if not found

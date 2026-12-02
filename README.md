@@ -1,6 +1,6 @@
 # file-kit
 
-A lightweight Java library for file validation, upload, download, and deletion. Validates uploaded files by media type, file size, filename safety, and extension-content consistency. Provides a pluggable storage abstraction for uploading and downloading files with checksum-based deduplication.
+A lightweight Java library for file validation, upload, download, and deletion. Validates uploaded files by media type, file size, filename safety, and extension-content consistency. Provides a pluggable storage abstraction for uploading and downloading files, with optional checksum-based deduplication.
 
 **Deep-dive documentation:** [docs/guide/](docs/guide/README.md), including the
 [production operations checklist](docs/guide/production-operations.md). AI
@@ -121,6 +121,7 @@ file-kit:
   verify-checksum-on-download: false     # verify integrity on download (default: false)
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
   image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
+  deduplication-enabled: false           # reuse existing files with the same checksum (default: false — see "Checksum deduplication")
   encryption-required: false             # fail startup without a custom FileEncryptor
   metrics-include-bucket: false          # include bucket in metric tags (default: false)
 ```
@@ -246,9 +247,15 @@ FileUploadService.builder(checksumCalculator, metadataRepository,
         .build();
 ```
 
-### Checksum deduplication and concurrency (TOCTOU)
+### Checksum deduplication (opt-in)
 
-The checksum-based deduplication (`findByChecksum` → `save`) is not atomic. Under concurrent uploads of the same file, duplicate entries may be stored. If strict uniqueness is required, enforce a unique constraint on the checksum column in your `FileMetadataRepository` implementation. `FileTransferService.copy`/`move` create a second record with the same checksum, so a strict unique constraint is incompatible with them.
+Deduplication is **disabled by default** since 0.2.4: every upload gets its own key, metadata and stored object, so deleting one upload never affects another. Enable it with `FileUploadService.builder(...).deduplication(true)` or `file-kit.deduplication-enabled: true` only if all uploaders may share content. With it enabled, an upload whose checksum matches an existing record returns **that record**:
+
+- All uploaders of the same content share one key — `delete(key)` by any of them removes the file for everyone.
+- The returned metadata carries the first uploader's filename, bucket and storage type, and reveals that the content was uploaded before. Do not enable it across users or tenants that must not see each other's files.
+- The callback, `onUploaded` event and quota check are skipped for duplicates.
+
+The lookup (`findByChecksum` → `save`) is not atomic, so concurrent uploads of the same content may both be stored. A unique constraint on the checksum column prevents this (the service then returns the concurrent record), but `FileTransferService.copy`/`move` create a second record with the same checksum and fail under such a constraint. Never add the constraint with deduplication disabled: identical uploads would be rejected.
 
 ### Download authorization
 

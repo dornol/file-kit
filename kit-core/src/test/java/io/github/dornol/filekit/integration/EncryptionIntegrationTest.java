@@ -31,6 +31,7 @@ import java.util.List;
 
 import io.github.dornol.filekit.storage.FileStorageException;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,6 +48,7 @@ class EncryptionIntegrationTest {
     private InMemoryFileStorage memoryStorage;
     private InMemoryMetadataRepository metadataRepository;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileDownloadService downloadService;
 
     @BeforeEach
@@ -61,6 +63,8 @@ class EncryptionIntegrationTest {
 
         uploadService = FileUploadService.builder(checksumCalculator, metadataRepository,
                 formatExtractor, storageResolver).fileEncryptor(encryptor).build();
+        dedupUploadService = FileUploadService.builder(checksumCalculator, metadataRepository,
+                formatExtractor, storageResolver).fileEncryptor(encryptor).deduplication(true).build();
         downloadService = FileDownloadService.builder(metadataRepository, storageResolver)
                 .fileEncryptor(encryptor).build();
     }
@@ -140,13 +144,29 @@ class EncryptionIntegrationTest {
         void checksumOnPlaintext_dedupWorks() throws IOException {
             byte[] content = "dedup test content".getBytes();
 
+            FileMetadata first = dedupUploadService.upload(
+                    new TestFileSource("first.txt", content), StorageType.MEMORY, "vault");
+            FileMetadata second = dedupUploadService.upload(
+                    new TestFileSource("second.txt", content), StorageType.MEMORY, "vault");
+
+            assertEquals(first.key(), second.key());
+            assertEquals(first.checksum(), second.checksum());
+        }
+
+        @Test
+        void default_sameContent_encryptedSeparately_bothDecrypt() throws IOException {
+            byte[] content = "dedup test content".getBytes();
+
             FileMetadata first = uploadService.upload(
                     new TestFileSource("first.txt", content), StorageType.MEMORY, "vault");
             FileMetadata second = uploadService.upload(
                     new TestFileSource("second.txt", content), StorageType.MEMORY, "vault");
 
-            assertEquals(first.key(), second.key());
+            assertNotEquals(first.key(), second.key());
             assertEquals(first.checksum(), second.checksum());
+            try (InputStream d = downloadService.download(second.key()).content()) {
+                assertArrayEquals(content, d.readAllBytes());
+            }
         }
     }
 

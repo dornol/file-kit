@@ -32,7 +32,7 @@ Register as a `@Bean` — the default `NoOpFileEncryptor` is replaced automatica
 
 ## How it works
 
-- **Upload**: checksum is computed on **plaintext** (deduplication still works), then content is encrypted to a temp file before being passed to `FileStorage.upload()`.
+- **Upload**: checksum is computed on **plaintext** (so deduplication, if enabled, still works), then content is encrypted to a temp file before being passed to `FileStorage.upload()`.
 - **Download**: encrypted bytes are loaded from storage, then decrypted before returning to the caller.
 - **No encryptor registered** (`NoOpFileEncryptor` default): pass-through, zero overhead.
 

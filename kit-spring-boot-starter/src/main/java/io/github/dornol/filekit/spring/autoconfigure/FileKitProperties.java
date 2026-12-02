@@ -50,6 +50,15 @@ public class FileKitProperties {
      */
     private long imageMaxPixels = ImageIOLimits.DEFAULT_MAX_PIXELS;
 
+    /**
+     * Whether uploads with the same content checksum reuse the existing file
+     * and metadata. Disabled by default: with it enabled, uploaders of the same
+     * content share one key (deleting it removes the file for all of them) and
+     * receive the first uploader's filename and bucket. See
+     * {@code FileUploadService.Builder#deduplication(boolean)}.
+     */
+    private boolean deduplicationEnabled = false;
+
     public long getMaxUploadSize() {
         return maxUploadSize;
     }
@@ -93,6 +102,12 @@ public class FileKitProperties {
 
     public void setImageMaxPixels(long imageMaxPixels) {
         this.imageMaxPixels = ImageIOLimits.requirePositive(imageMaxPixels);
+    }
+
+    public boolean isDeduplicationEnabled() { return deduplicationEnabled; }
+
+    public void setDeduplicationEnabled(boolean deduplicationEnabled) {
+        this.deduplicationEnabled = deduplicationEnabled;
     }
 
     public boolean isEncryptionRequired() { return encryptionRequired; }

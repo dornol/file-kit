@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.List;
 
+import static org.mockito.Mockito.reset;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +41,7 @@ class EventIntegrationTest {
     private InMemoryMetadataRepository metadataRepository;
     private FileEventListener listener;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileDownloadService downloadService;
     private FileDeleteService deleteService;
     private FileTransferService transferService;
@@ -58,6 +60,10 @@ class EventIntegrationTest {
                 new Sha256ChecksumCalculator(), metadataRepository,
                 is -> new FileFormat("text/plain", "txt", "text"),
                 storageResolver).eventPublisher(eventPublisher).build();
+        dedupUploadService = FileUploadService.builder(
+                new Sha256ChecksumCalculator(), metadataRepository,
+                is -> new FileFormat("text/plain", "txt", "text"),
+                storageResolver).eventPublisher(eventPublisher).deduplication(true).build();
         downloadService = FileDownloadService.builder(metadataRepository, storageResolver)
                 .eventPublisher(eventPublisher).build();
         deleteService = FileDeleteService.builder(metadataRepository, storageResolver)
@@ -80,16 +86,26 @@ class EventIntegrationTest {
         }
 
         @Test
-        void dedup_doesNotFireEvent() throws IOException {
+        void dedupEnabled_duplicateDoesNotFireEvent() throws IOException {
             byte[] content = "dedup".getBytes();
-            uploadService.upload(new TestFileSource("a.txt", content), StorageType.A, "bucket");
+            dedupUploadService.upload(new TestFileSource("a.txt", content), StorageType.A, "bucket");
 
             // Reset mock to track second call
-            org.mockito.Mockito.reset(listener);
+            reset(listener);
 
-            uploadService.upload(new TestFileSource("b.txt", content), StorageType.A, "bucket");
+            dedupUploadService.upload(new TestFileSource("b.txt", content), StorageType.A, "bucket");
 
             verify(listener, never()).onUploaded(any());
+        }
+
+        @Test
+        void default_duplicateContentFiresEventForEachUpload() throws IOException {
+            byte[] content = "dedup".getBytes();
+
+            uploadService.upload(new TestFileSource("a.txt", content), StorageType.A, "bucket");
+            uploadService.upload(new TestFileSource("b.txt", content), StorageType.A, "bucket");
+
+            verify(listener, times(2)).onUploaded(any());
         }
     }
 

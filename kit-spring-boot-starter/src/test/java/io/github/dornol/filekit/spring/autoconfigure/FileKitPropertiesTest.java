@@ -170,6 +170,20 @@ class FileKitPropertiesTest {
         assertThat(props.isMetricsIncludeBucket()).isTrue();
     }
 
+    // ── deduplication-enabled ──
+
+    @Test
+    void deduplicationEnabled_defaultsToFalse() {
+        assertThat(new FileKitProperties().isDeduplicationEnabled()).isFalse();
+    }
+
+    @Test
+    void deduplicationEnabled_boundFromProperty() {
+        contextRunner
+                .withPropertyValues("file-kit.deduplication-enabled=true")
+                .run(context -> assertThat(context.getBean(FileKitProperties.class).isDeduplicationEnabled()).isTrue());
+    }
+
     // ── image-max-pixels ──
 
     @Test

@@ -34,6 +34,7 @@ class QuotaIntegrationTest {
     private InMemoryMetadataRepository metadataRepository;
     private AtomicLong usedBytes;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileTransferService transferService;
 
     @BeforeEach
@@ -52,6 +53,10 @@ class QuotaIntegrationTest {
                 new Sha256ChecksumCalculator(), metadataRepository,
                 is -> new FileFormat("text/plain", "txt", "text"),
                 storageResolver).quotaChecker(quotaChecker).eventPublisher(eventPublisher).build();
+        dedupUploadService = FileUploadService.builder(
+                new Sha256ChecksumCalculator(), metadataRepository,
+                is -> new FileFormat("text/plain", "txt", "text"),
+                storageResolver).quotaChecker(quotaChecker).eventPublisher(eventPublisher).deduplication(true).build();
 
         transferService = FileTransferService.builder(metadataRepository, storageResolver)
                 .quotaChecker(quotaChecker).eventPublisher(eventPublisher).build();
@@ -79,17 +84,30 @@ class QuotaIntegrationTest {
         }
 
         @Test
-        void dedup_doesNotConsumeQuota() throws IOException {
+        void dedupEnabled_duplicateDoesNotConsumeQuota() throws IOException {
             byte[] content = "dedup content".getBytes();
-            uploadService.upload(new TestFileSource("a.txt", content), StorageType.MEMORY, "bucket");
+            dedupUploadService.upload(new TestFileSource("a.txt", content), StorageType.MEMORY, "bucket");
 
             // Set usage to near limit
             usedBytes.set(95);
 
             // Same content should return existing (dedup hit), no quota check
-            FileMetadata deduped = uploadService.upload(
+            FileMetadata deduped = dedupUploadService.upload(
                     new TestFileSource("b.txt", content), StorageType.MEMORY, "bucket");
             assertNotNull(deduped);
+        }
+
+        @Test
+        void default_duplicateContentStillChecksQuota() throws IOException {
+            byte[] content = "dedup content".getBytes();
+            uploadService.upload(new TestFileSource("a.txt", content), StorageType.MEMORY, "bucket");
+
+            usedBytes.set(95);
+
+            // Without dedup the second copy is really stored, so it must count
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> uploadService.upload(new TestFileSource("b.txt", content), StorageType.MEMORY, "bucket"));
+            assertEquals(FileStorageException.QUOTA_EXCEEDED, ex.getMessageKey());
         }
     }
 

@@ -116,6 +116,7 @@ file-kit:
   verify-checksum-on-download: false     # verify integrity on download (default: false)
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
   image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
+  deduplication-enabled: false           # reuse existing files with the same checksum (default: false — see "Checksum deduplication")
 ```
 
 ## Validation rules

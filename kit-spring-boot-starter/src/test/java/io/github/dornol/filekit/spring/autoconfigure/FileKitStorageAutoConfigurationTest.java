@@ -1,5 +1,7 @@
 package io.github.dornol.filekit.spring.autoconfigure;
 
+import java.io.ByteArrayInputStream;
+import io.github.dornol.filekit.domain.FileSource;
 import io.github.dornol.filekit.domain.FileFormat;
 import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
@@ -228,7 +230,78 @@ class FileKitStorageAutoConfigurationTest {
                 });
     }
 
+    // ── Deduplication property ──────────────────────────────────────
+
+    private static final FileMetadata EXISTING = new FileMetadata("existing-key", "other-user.bin", 4, "checksum",
+            new FileFormat("application/octet-stream", "bin", "application"),
+            new FileLocation("bucket", "existing-key", TestStorageType.LOCAL));
+
+    private static FileSource source(String name) {
+        byte[] bytes = {1, 2, 3, 4};
+        return new FileSource() {
+            @Override public String getOriginalFilename() { return name; }
+            @Override public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
+            @Override public long getSize() { return bytes.length; }
+            @Override public boolean isEmpty() { return false; }
+        };
+    }
+
+    @Test
+    void deduplication_disabledByDefault_uploadStoresNewFileEvenIfChecksumExists() {
+        contextRunner
+                .withUserConfiguration(ExistingChecksumPortsConfig.class, FileStorageConfig.class)
+                .run(context -> {
+                    assertThat(context.getBean(FileKitProperties.class).isDeduplicationEnabled()).isFalse();
+
+                    FileMetadata result = context.getBean(FileUploadService.class)
+                            .upload(source("mine.bin"), TestStorageType.LOCAL, "bucket");
+
+                    assertThat(result.key()).isNotEqualTo("existing-key");
+                    assertThat(result.name()).isEqualTo("mine.bin");
+                });
+    }
+
+    @Test
+    void deduplication_enabledByProperty_returnsExistingMetadata() {
+        contextRunner
+                .withUserConfiguration(ExistingChecksumPortsConfig.class, FileStorageConfig.class)
+                .withPropertyValues("file-kit.deduplication-enabled=true")
+                .run(context -> {
+                    FileMetadata result = context.getBean(FileUploadService.class)
+                            .upload(source("mine.bin"), TestStorageType.LOCAL, "bucket");
+
+                    assertThat(result).isEqualTo(EXISTING);
+                });
+    }
+
+    @Test
+    void deduplication_explicitFalse_storesNewFile() {
+        contextRunner
+                .withUserConfiguration(ExistingChecksumPortsConfig.class, FileStorageConfig.class)
+                .withPropertyValues("file-kit.deduplication-enabled=false")
+                .run(context -> assertThat(context.getBean(FileUploadService.class)
+                        .upload(source("mine.bin"), TestStorageType.LOCAL, "bucket").key())
+                        .isNotEqualTo("existing-key"));
+    }
+
     // ── Test configurations ─────────────────────────────────────────
+
+    /** Every checksum lookup finds {@link #EXISTING}. */
+    @Configuration
+    static class ExistingChecksumPortsConfig {
+        @Bean ChecksumCalculator checksumCalculator() { return bytes -> "checksum"; }
+        @Bean FileMetadataRepository fileMetadataRepository() {
+            return new FileMetadataRepository() {
+                @Override public FileMetadata findByChecksum(String checksum) { return EXISTING; }
+                @Override public FileMetadata findByKey(String key) { return null; }
+                @Override public FileMetadata save(FileMetadata metadata) { return metadata; }
+                @Override public void deleteByKey(String key) {}
+            };
+        }
+        @Bean FileFormatExtractor fileFormatExtractor() {
+            return is -> new FileFormat("application/octet-stream", "bin", "application");
+        }
+    }
 
     @Configuration
     static class AllPortsConfig {
