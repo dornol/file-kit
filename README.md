@@ -246,7 +246,7 @@ FileUploadService.builder(checksumCalculator, metadataRepository,
 
 ### Checksum deduplication and concurrency (TOCTOU)
 
-The checksum-based deduplication (`findByChecksum` → `save`) is not atomic. Under concurrent uploads of the same file, duplicate entries may be stored. If strict uniqueness is required, enforce a unique constraint on the checksum column in your `FileMetadataRepository` implementation.
+The checksum-based deduplication (`findByChecksum` → `save`) is not atomic. Under concurrent uploads of the same file, duplicate entries may be stored. If strict uniqueness is required, enforce a unique constraint on the checksum column in your `FileMetadataRepository` implementation. `FileTransferService.copy`/`move` create a second record with the same checksum, so a strict unique constraint is incompatible with them.
 
 ### Download authorization
 
@@ -279,7 +279,7 @@ All internal streams and temporary files are properly closed/deleted on both suc
 
 - Java 17+
 - Jakarta Validation 3.x (for annotation-based validation)
-- Spring Boot 3+ / 4+ (for the starter module)
+- Spring Boot 3.x / 4.x (for the starter module; CI runs the starter tests on both). The storage health indicator requires Spring Boot 4.
 - Apache PDFBox 3.x (optional, for PDF metadata extraction)
 
 ## License

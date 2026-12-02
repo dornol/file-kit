@@ -30,7 +30,10 @@ unauthenticated demonstration controller.
 ## Metadata and object consistency
 
 - Add a unique database constraint on `checksum` when checksum deduplication
-  is enabled.
+  is enabled. Note that `FileTransferService.copy`/`move` intentionally create
+  a second record with the same checksum, so a strict unique constraint makes
+  them fail (the copied object is cleaned up). Scope the constraint
+  accordingly if you use the transfer service.
 - Treat storage upload and metadata persistence as a compensating transaction;
   subscribe to `onUploadFailed` for external bookkeeping.
 - Run a scheduled orphan cleanup job. The job should list objects from each

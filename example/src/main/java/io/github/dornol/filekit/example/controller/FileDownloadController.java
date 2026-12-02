@@ -2,16 +2,13 @@ package io.github.dornol.filekit.example.controller;
 
 import io.github.dornol.filekit.delete.BatchDeleteResult;
 import io.github.dornol.filekit.delete.FileDeleteService;
-import io.github.dornol.filekit.domain.ByteRange;
 import io.github.dornol.filekit.domain.DownloadResult;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.download.FileDownloadService;
 import io.github.dornol.filekit.example.infra.FileMetadataRepositoryAdapter;
 import io.github.dornol.filekit.example.config.StorageType;
-import io.github.dornol.filekit.io.BoundedInputStream;
 import io.github.dornol.filekit.metadata.FileRenameService;
 import io.github.dornol.filekit.spring.download.FileResponseBuilder;
-import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.transfer.BatchTransferResult;
 import io.github.dornol.filekit.transfer.FileTransferService;
 import org.springframework.core.io.InputStreamResource;
@@ -27,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -110,24 +105,10 @@ public class FileDownloadController {
             @RequestHeader(value = "Range", required = false) String rangeHeader) {
         DownloadResult result = fileDownloadService.download(fileKey);
 
-        if (rangeHeader != null) {
-            ByteRange byteRange = ByteRange.parse(rangeHeader, result.metadata().size());
-            InputStream content = result.content();
-            try {
-                content.skipNBytes(byteRange.start());
-                InputStream bounded = new BoundedInputStream(content, byteRange.length());
-                return FileResponseBuilder.inline(result.metadata())
-                        .range(rangeHeader)
-                        .body(new InputStreamResource(bounded));
-            } catch (IOException e) {
-                try { content.close(); } catch (IOException ignored) {}
-                throw new FileStorageException(
-                        FileStorageException.DOWNLOAD_FAILED,
-                        "Failed to seek to range start", e);
-            }
-        }
-
+        // Pass the full content: FileResponseBuilder seeks to the requested
+        // range itself (and answers 416 for unsatisfiable ranges).
         return FileResponseBuilder.inline(result.metadata())
+                .range(rangeHeader)
                 .body(new InputStreamResource(result.content()));
     }
 

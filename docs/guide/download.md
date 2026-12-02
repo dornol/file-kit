@@ -129,7 +129,12 @@ public ResponseEntity<Resource> stream(
 |---|---|
 | Absent | `200 OK` + `Accept-Ranges: bytes` |
 | Valid range | `206 Partial Content` + `Content-Range` |
-| Invalid range | `416 Range Not Satisfiable` |
+| Invalid range | `416 Range Not Satisfiable` (no body; the passed body is closed) |
+
+Pass the **full** content to `.body(...)`: when the body is a Spring `Resource`,
+`FileResponseBuilder` seeks to the requested range itself. Do not pre-skip the
+stream. This also works with `verify-checksum-on-download=true`
+(`ChecksumVerifyingInputStream.skip` reads through the skipped bytes).
 
 `FileStorage` provides a default `loadRange(metadata, start, end)` that skips to the start offset and wraps the stream in `BoundedInputStream`.
 

@@ -60,8 +60,9 @@ public class ImageIOResizer implements ImageResizer {
 
     private BufferedImage resizeFit(BufferedImage source, int srcW, int srcH, int targetW, int targetH) {
         double scale = Math.min((double) targetW / srcW, (double) targetH / srcH);
-        int newW = (int) Math.round(srcW * scale);
-        int newH = (int) Math.round(srcH * scale);
+        // Extreme aspect ratios can round one side down to 0; keep at least 1px.
+        int newW = Math.max(1, (int) Math.round(srcW * scale));
+        int newH = Math.max(1, (int) Math.round(srcH * scale));
         return drawScaled(source, newW, newH);
     }
 
