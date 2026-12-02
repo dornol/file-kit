@@ -16,6 +16,7 @@ public class ImageIOExifStripper implements ExifStripper {
     private static final float DEFAULT_QUALITY = 0.95f;
 
     private final ImageMetadataExtractor metadataExtractor;
+    private final long maxPixels;
 
     /** Creates an EXIF stripper with the default {@link ImageIOMetadataExtractor}. */
     public ImageIOExifStripper() {
@@ -28,7 +29,22 @@ public class ImageIOExifStripper implements ExifStripper {
      * @param metadataExtractor extractor used to read output image metadata
      */
     public ImageIOExifStripper(ImageMetadataExtractor metadataExtractor) {
+        this(metadataExtractor, ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates the operation with a custom decoding limit.
+     *
+     * @param metadataExtractor extractor used to detect the source format
+     * @param maxPixels         maximum width &times; height to decode; larger images are
+     *                          rejected with {@link io.github.dornol.filekit.storage.FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     * @see ImageIOLimits
+     */
+    public ImageIOExifStripper(ImageMetadataExtractor metadataExtractor, long maxPixels) {
         this.metadataExtractor = metadataExtractor;
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
@@ -40,7 +56,7 @@ public class ImageIOExifStripper implements ExifStripper {
     public byte[] strip(byte[] imageBytes, float quality) {
         try {
             ImageMetadata metadata = metadataExtractor.extract(imageBytes);
-            BufferedImage image = ImageIOUtils.readImage(imageBytes);
+            BufferedImage image = ImageIOUtils.readImage(imageBytes, maxPixels);
             return ImageIOUtils.writeImage(image, metadata.format(), quality);
         } catch (FileStorageException e) {
             throw e;

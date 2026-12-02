@@ -14,6 +14,7 @@ import java.io.IOException;
 public class ImageIOCropper implements ImageCropper {
 
     private final ImageMetadataExtractor metadataExtractor;
+    private final long maxPixels;
 
     /** Creates a cropper with the default {@link ImageIOMetadataExtractor}. */
     public ImageIOCropper() {
@@ -26,13 +27,28 @@ public class ImageIOCropper implements ImageCropper {
      * @param metadataExtractor extractor used to read output image metadata
      */
     public ImageIOCropper(ImageMetadataExtractor metadataExtractor) {
+        this(metadataExtractor, ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates the operation with a custom decoding limit.
+     *
+     * @param metadataExtractor extractor used to detect the source format
+     * @param maxPixels         maximum width &times; height to decode; larger images are
+     *                          rejected with {@link io.github.dornol.filekit.storage.FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     * @see ImageIOLimits
+     */
+    public ImageIOCropper(ImageMetadataExtractor metadataExtractor, long maxPixels) {
         this.metadataExtractor = metadataExtractor;
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
     public CropResult crop(byte[] imageBytes, CropOption option) {
         try {
-            BufferedImage source = ImageIOUtils.readImage(imageBytes);
+            BufferedImage source = ImageIOUtils.readImage(imageBytes, maxPixels);
             validateRegionInsideBounds(source, option);
             String outputFormat = ImageIOUtils.resolveOutputFormat(
                     option.outputFormat(), metadataExtractor, imageBytes);

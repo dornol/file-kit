@@ -36,6 +36,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void imageTooLarge_mapsTo413_asClientError() {
+        ResponseEntity<Map<String, Object>> response = handler.handleFileStorage(
+                new FileStorageException(FileStorageException.IMAGE_TOO_LARGE, "50000x50000"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(response.getBody()).containsEntry("message", "File request is invalid");
+    }
+
+    @Test
     void unexpectedFailure_mapsTo500WithGenericMessage() {
         ResponseEntity<Map<String, Object>> response = handler.handleFileStorage(
                 new FileStorageException(FileStorageException.DOWNLOAD_FAILED, "backend details"));

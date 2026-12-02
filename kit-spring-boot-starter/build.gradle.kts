@@ -61,6 +61,11 @@ dependencies {
     if (!bootTestIsBoot3) {
         // Boot 4-only module (org.springframework.boot.health); absent on Boot 3.
         testImplementation("org.springframework.boot:spring-boot-health:${libs.versions.spring.boot.get()}")
+        // Boot 4 Micrometer auto-configuration (MeterRegistry), for ordering tests.
+        testImplementation("org.springframework.boot:spring-boot-micrometer-metrics:${libs.versions.spring.boot.get()}")
+    } else {
+        // Boot 3 ships the metrics auto-configuration in actuator-autoconfigure.
+        testImplementation("org.springframework.boot:spring-boot-actuator-autoconfigure")
     }
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.assertj.core)

@@ -50,6 +50,7 @@ file-kit.storage.virus-scan-error=Virus scan failed
 file-kit.storage.presigned-url-failed=Pre-signed URL generation failed
 file-kit.storage.range-not-satisfiable=Invalid byte range requested
 file-kit.image.processing-failed=Image processing failed
+file-kit.image.too-large=Image dimensions exceed the maximum allowed
 file-kit.pdf.processing-failed=PDF processing failed
 file-kit.archive.processing-failed=Archive processing failed
 file-kit.storage.copy-failed=File copy failed

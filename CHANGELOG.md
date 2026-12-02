@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Decompression-bomb protection for image operations: every `ImageIO*`
+  operation (and watermark overlays) reads width × height from the header and
+  rejects images above a pixel limit with the new
+  `FileStorageException.IMAGE_TOO_LARGE` (`file-kit.image.too-large`) before
+  decoding. Default `ImageIOLimits.DEFAULT_MAX_PIXELS` (100 MP); configurable
+  per operation via new constructors or `file-kit.image-max-pixels`.
+
 ### Fixed
 - `FileResponseBuilder` no longer streams the whole file in a `416 Range Not
   Satisfiable` response; the body is dropped and an `InputStreamResource` /
@@ -18,6 +26,15 @@ All notable changes to this project are documented in this file.
 - `ImageIOResizer` FIT mode no longer fails with a zero-pixel side for extreme
   aspect ratios; each side is clamped to at least 1px.
 - Example `/files/{fileKey}/stream` no longer skips the range start twice.
+- `FileKitMetrics` is now auto-registered with the actuator-provided
+  `MeterRegistry`: `FileKitAutoConfiguration` is ordered after Spring Boot's
+  meter-registry auto-configuration (Boot 3 and Boot 4). Previously it was
+  silently skipped unless the application defined its own `MeterRegistry`.
+- `SignedUrlSigner.verify` no longer throws `DateTimeException` for `exp`
+  values outside `Instant`'s range (e.g. `Long.MAX_VALUE` from a tampered
+  query string); such values now end in the usual signed-URL exceptions.
+- Image decoding failures from readers that throw unchecked exceptions on
+  malformed input are now wrapped in `IMAGE_PROCESSING_FAILED`.
 
 ### Build
 - Starter tests now align the Spring Framework runtime to the Spring Boot BOM,

@@ -120,6 +120,7 @@ file-kit:
   max-upload-size: 10485760              # 10MB, 0 = unlimited (default)
   verify-checksum-on-download: false     # verify integrity on download (default: false)
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
+  image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
   encryption-required: false             # fail startup without a custom FileEncryptor
   metrics-include-bucket: false          # include bucket in metric tags (default: false)
 ```

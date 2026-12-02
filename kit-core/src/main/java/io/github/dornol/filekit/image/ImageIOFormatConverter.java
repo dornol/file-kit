@@ -10,14 +10,29 @@ import java.io.IOException;
  */
 public class ImageIOFormatConverter implements ImageFormatConverter {
 
-    /** Creates a format converter. */
+    private final long maxPixels;
+
+    /** Creates a format converter with {@link ImageIOLimits#DEFAULT_MAX_PIXELS}. */
     public ImageIOFormatConverter() {
+        this(ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates a format converter with a custom decoding limit.
+     *
+     * @param maxPixels maximum width &times; height to decode; larger images are
+     *                  rejected with {@link FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     */
+    public ImageIOFormatConverter(long maxPixels) {
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
     public ConvertResult convert(byte[] imageBytes, ConvertOption option) {
         try {
-            BufferedImage image = ImageIOUtils.readImage(imageBytes);
+            BufferedImage image = ImageIOUtils.readImage(imageBytes, maxPixels);
 
             byte[] outputBytes = ImageIOUtils.writeImage(image, option.outputFormat(), option.quality());
             ImageMetadata metadata = new ImageMetadata(image.getWidth(), image.getHeight(), option.outputFormat());

@@ -54,6 +54,7 @@ public class GlobalExceptionHandler {
         return switch (messageKey) {
             case FileStorageException.FILE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case FileStorageException.FILE_TOO_LARGE,
+                 FileStorageException.IMAGE_TOO_LARGE,
                  FileStorageException.QUOTA_EXCEEDED -> HttpStatus.CONTENT_TOO_LARGE;
             case FileStorageException.INVALID_FILENAME,
                  FileStorageException.RANGE_NOT_SATISFIABLE,

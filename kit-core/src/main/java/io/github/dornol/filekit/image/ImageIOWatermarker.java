@@ -2,10 +2,8 @@ package io.github.dornol.filekit.image;
 
 import io.github.dornol.filekit.storage.FileStorageException;
 
-import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Objects;
 
@@ -18,6 +16,7 @@ public class ImageIOWatermarker implements ImageWatermarker {
     private static final int PADDING = 10;
 
     private final ImageMetadataExtractor metadataExtractor;
+    private final long maxPixels;
 
     /** Creates a watermarker with the default {@link ImageIOMetadataExtractor}. */
     public ImageIOWatermarker() {
@@ -30,13 +29,28 @@ public class ImageIOWatermarker implements ImageWatermarker {
      * @param metadataExtractor extractor used to read output image metadata
      */
     public ImageIOWatermarker(ImageMetadataExtractor metadataExtractor) {
+        this(metadataExtractor, ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates the operation with a custom decoding limit.
+     *
+     * @param metadataExtractor extractor used to detect the source format
+     * @param maxPixels         maximum width &times; height to decode; larger images are
+     *                          rejected with {@link io.github.dornol.filekit.storage.FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     * @see ImageIOLimits
+     */
+    public ImageIOWatermarker(ImageMetadataExtractor metadataExtractor, long maxPixels) {
         this.metadataExtractor = metadataExtractor;
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
     public WatermarkResult apply(byte[] imageBytes, WatermarkOption option) {
         try {
-            BufferedImage source = ImageIOUtils.readImage(imageBytes);
+            BufferedImage source = ImageIOUtils.readImage(imageBytes, maxPixels);
             String outputFormat = ImageIOUtils.resolveOutputFormat(option.outputFormat(), metadataExtractor, imageBytes);
 
             // Create a copy to draw on
@@ -91,12 +105,9 @@ public class ImageIOWatermarker implements ImageWatermarker {
         }
     }
 
-    private void applyImageWatermark(Graphics2D g2d, int imgW, int imgH, WatermarkOption option) throws IOException {
-        BufferedImage overlay = ImageIO.read(new ByteArrayInputStream(option.overlayImage()));
-        if (overlay == null) {
-            throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
-                    "Unable to read overlay image");
-        }
+    private void applyImageWatermark(Graphics2D g2d, int imgW, int imgH, WatermarkOption option) {
+        // The overlay is decoded too, so it gets the same pixel limit.
+        BufferedImage overlay = ImageIOUtils.readImage(option.overlayImage(), maxPixels);
 
         int overlayW = overlay.getWidth();
         int overlayH = overlay.getHeight();

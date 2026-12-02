@@ -78,9 +78,18 @@ import java.util.List;
  *
  * <p>All beans are {@code @ConditionalOnMissingBean}, so user-defined beans always take priority.</p>
  *
+ * <p>Ordered after Spring Boot's meter-registry auto-configuration (referenced by
+ * name for both Boot 3 and Boot 4) so that {@link FileKitMetrics}'s
+ * {@code @ConditionalOnBean(MeterRegistry)} sees the actuator-provided registry.</p>
+ *
  * @see FileKitProperties
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        // Spring Boot 4 (spring-boot-micrometer-metrics)
+        "org.springframework.boot.micrometer.metrics.autoconfigure.CompositeMeterRegistryAutoConfiguration",
+        // Spring Boot 3 (spring-boot-actuator-autoconfigure)
+        "org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration"
+})
 @EnableConfigurationProperties(FileKitProperties.class)
 public class FileKitAutoConfiguration {
 
@@ -274,30 +283,30 @@ public class FileKitAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageResizer imageResizer(ImageMetadataExtractor metadataExtractor) {
+    public ImageResizer imageResizer(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOResizer");
-        return new ImageIOResizer(metadataExtractor);
+        return new ImageIOResizer(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageWatermarker imageWatermarker(ImageMetadataExtractor metadataExtractor) {
+    public ImageWatermarker imageWatermarker(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOWatermarker");
-        return new ImageIOWatermarker(metadataExtractor);
+        return new ImageIOWatermarker(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageRotator imageRotator(ImageMetadataExtractor metadataExtractor) {
+    public ImageRotator imageRotator(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIORotator");
-        return new ImageIORotator(metadataExtractor);
+        return new ImageIORotator(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageCropper imageCropper(ImageMetadataExtractor metadataExtractor) {
+    public ImageCropper imageCropper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOCropper");
-        return new ImageIOCropper(metadataExtractor);
+        return new ImageIOCropper(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
@@ -316,16 +325,16 @@ public class FileKitAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ExifStripper exifStripper(ImageMetadataExtractor metadataExtractor) {
+    public ExifStripper exifStripper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOExifStripper");
-        return new ImageIOExifStripper(metadataExtractor);
+        return new ImageIOExifStripper(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageFormatConverter imageFormatConverter() {
+    public ImageFormatConverter imageFormatConverter(FileKitProperties properties) {
         log.debug("Registering default ImageIOFormatConverter");
-        return new ImageIOFormatConverter();
+        return new ImageIOFormatConverter(properties.getImageMaxPixels());
     }
 
     @Bean

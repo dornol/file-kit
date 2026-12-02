@@ -1,5 +1,6 @@
 package io.github.dornol.filekit.spring.autoconfigure;
 
+import io.github.dornol.filekit.image.ImageIOLimits;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -14,6 +15,7 @@ import java.time.Duration;
  *   max-upload-size: 10485760     # 10MB, 0 = unlimited
  *   verify-checksum-on-download: false  # verify integrity on download
  *   max-presigned-expiration: 1h  # maximum pre-signed URL lifetime
+ *   image-max-pixels: 100000000   # decode limit for image operations (width x height)
  * }</pre>
  */
 @ConfigurationProperties(prefix = "file-kit")
@@ -41,6 +43,12 @@ public class FileKitProperties {
 
     /** Whether startup must fail unless a real encryptor bean is supplied. */
     private boolean encryptionRequired = false;
+
+    /**
+     * Maximum pixel count (width x height) the image operations will decode.
+     * Larger images are rejected from their header before decoding.
+     */
+    private long imageMaxPixels = ImageIOLimits.DEFAULT_MAX_PIXELS;
 
     public long getMaxUploadSize() {
         return maxUploadSize;
@@ -77,6 +85,14 @@ public class FileKitProperties {
 
     public void setMetricsIncludeBucket(boolean metricsIncludeBucket) {
         this.metricsIncludeBucket = metricsIncludeBucket;
+    }
+
+    public long getImageMaxPixels() {
+        return imageMaxPixels;
+    }
+
+    public void setImageMaxPixels(long imageMaxPixels) {
+        this.imageMaxPixels = ImageIOLimits.requirePositive(imageMaxPixels);
     }
 
     public boolean isEncryptionRequired() { return encryptionRequired; }
