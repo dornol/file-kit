@@ -1,6 +1,15 @@
 package io.github.dornol.filekit.validator;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -42,11 +51,62 @@ class MagicByteMatcherTest {
         assertEquals("application/zip", MagicByteMatcher.match(header, header.length));
     }
 
-    // M6
+    // M6 — BMP is checked structurally, not just by "BM"
     @Test
     void bmp_detectedAsImageBmp() {
-        byte[] header = {'B', 'M', 0x36, 0x00};
-        assertEquals("image/bmp", MagicByteMatcher.match(header, header.length));
+        assertEquals("image/bmp", MagicByteMatcher.match(bmpHeader(40), 18));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {12, 16, 40, 52, 56, 64, 108, 124})
+    void bmp_allKnownDibHeaderSizes_detected(int dibSize) {
+        assertEquals("image/bmp", MagicByteMatcher.match(bmpHeader(dibSize), 18));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bmp", "BMP"})
+    void bmp_realImageIoOutput_detected(String format) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), format, out);
+        byte[] bytes = out.toByteArray();
+
+        assertEquals("image/bmp", MagicByteMatcher.match(bytes, Math.min(bytes.length, MagicByteMatcher.MAX_HEADER_BYTES)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BMW quarterly report", "BM", "BMP is a format", "BM\0\0\0\0\0\0\0\0\0\0\0\0xyzw"})
+    void textStartingWithBM_notBmp(String text) {
+        byte[] bytes = text.getBytes(StandardCharsets.ISO_8859_1);
+        assertNull(MagicByteMatcher.match(bytes, Math.min(bytes.length, MagicByteMatcher.MAX_HEADER_BYTES)));
+    }
+
+    @Test
+    void bmp_nonZeroReservedField_notBmp() {
+        byte[] header = bmpHeader(40);
+        header[7] = 1;
+        assertNull(MagicByteMatcher.match(header, 18));
+    }
+
+    @Test
+    void bmp_unknownDibSize_notBmp() {
+        assertNull(MagicByteMatcher.match(bmpHeader(41), 18));
+    }
+
+    @Test
+    void bmp_tooShortForStructureCheck_notBmp() {
+        assertNull(MagicByteMatcher.match(bmpHeader(40), 17));
+    }
+
+    /** 18-byte BMP file header + DIB size field. */
+    private static byte[] bmpHeader(int dibSize) {
+        byte[] h = new byte[MagicByteMatcher.MAX_HEADER_BYTES];
+        h[0] = 'B';
+        h[1] = 'M';
+        h[2] = 0x36; // file size (ignored)
+        h[10] = 0x36; // pixel data offset (ignored)
+        h[14] = (byte) dibSize;
+        h[15] = (byte) (dibSize >>> 8);
+        return h;
     }
 
     // M7
@@ -62,16 +122,69 @@ class MagicByteMatcherTest {
         assertEquals("image/webp", MagicByteMatcher.match(header, header.length));
     }
 
-    // M8
+    // M8 — ISO base media: told apart by the ftyp major brand
     @Test
     void mp4_detectedAsVideoMp4() {
-        // 4 bytes box size + "ftyp"
-        byte[] header = new byte[]{
-                0x00, 0x00, 0x00, 0x20,
-                'f', 't', 'y', 'p',
-                'm', 'p', '4', '2'
-        };
-        assertEquals("video/mp4", MagicByteMatcher.match(header, header.length));
+        assertEquals("video/mp4", MagicByteMatcher.match(ftyp("mp42"), 12));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "isom|video/mp4",
+            "mp41|video/mp4",
+            "avc1|video/mp4",
+            "dash|video/mp4",
+            "heic|image/heic",
+            "heix|image/heic",
+            "heim|image/heic",
+            "heis|image/heic",
+            "hevc|image/heic-sequence",
+            "hevx|image/heic-sequence",
+            "mif1|image/heif",
+            "msf1|image/heif-sequence",
+            "avif|image/avif",
+            "avis|image/avif",
+            "'M4A '|audio/mp4",
+            "'M4B '|audio/mp4",
+            "'M4P '|audio/mp4",
+            "'M4V '|video/x-m4v",
+            "M4VH|video/x-m4v",
+            "'qt  '|video/quicktime",
+            "3gp4|video/3gpp",
+            "3gp5|video/3gpp",
+            "3gp6|video/3gpp",
+            "3g2a|video/3gpp2",
+            "zzzz|video/mp4",
+    })
+    void isoBaseMedia_brandMapping(String brand, String expected) {
+        assertEquals(expected, MagicByteMatcher.match(ftyp(brand), 12));
+    }
+
+    @Test
+    void ftyp_withoutBrandBytes_notMatched() {
+        // Only "....ftyp" available: can't tell the brand, don't guess
+        assertNull(MagicByteMatcher.match(ftyp("mp42"), 8));
+    }
+
+    @Test
+    void ftypNotAtOffset4_notMatched() {
+        byte[] h = new byte[12];
+        System.arraycopy("ftypmp42".getBytes(StandardCharsets.US_ASCII), 0, h, 0, 8);
+        assertNull(MagicByteMatcher.match(h, 12));
+    }
+
+    @Test
+    void brandIsCaseSensitive() {
+        // "HEIC" is not a registered brand; generic ISO media fallback
+        assertEquals("video/mp4", MagicByteMatcher.match(ftyp("HEIC"), 12));
+    }
+
+    private static byte[] ftyp(String brand) {
+        byte[] h = new byte[16];
+        h[3] = 0x18; // box size
+        System.arraycopy("ftyp".getBytes(StandardCharsets.US_ASCII), 0, h, 4, 4);
+        System.arraycopy(brand.getBytes(StandardCharsets.ISO_8859_1), 0, h, 8, 4);
+        return h;
     }
 
     // M9

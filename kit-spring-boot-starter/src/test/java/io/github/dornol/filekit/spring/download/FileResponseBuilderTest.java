@@ -3,15 +3,27 @@ package io.github.dornol.filekit.spring.download;
 import io.github.dornol.filekit.domain.FileFormat;
 import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
+import io.github.dornol.filekit.io.ChecksumVerifyingInputStream;
+import io.github.dornol.filekit.spi.Sha256ChecksumCalculator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpOutputMessage;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.ResourceHttpMessageConverter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
@@ -239,6 +251,36 @@ class FileResponseBuilderTest {
 
             String cd = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
             assertThat(cd).doesNotContain("\t");
+        }
+
+        private String dispositionFor(String name) {
+            FileMetadata file = new FileMetadata(
+                    "key", name, 100, "chk",
+                    new FileFormat("application/pdf", "pdf", "application"),
+                    new FileLocation("bucket", "key.pdf", S.LOCAL));
+            return FileResponseBuilder.download(file).body("data")
+                    .getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        }
+
+        private static String extValue(String disposition) {
+            return disposition.substring(disposition.indexOf("filename*=UTF-8''") + "filename*=UTF-8''".length());
+        }
+
+        @Test
+        void asterisk_percentEncodedInExtValue() {
+            String cd = dispositionFor("a*b.pdf");
+
+            assertThat(extValue(cd)).isEqualTo("a%2Ab.pdf");
+            assertThat(cd).contains("filename=\"a*b.pdf\""); // quoted fallback may keep it
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a*b.pdf", "보고서 (최종)*.pdf", "x'y\"z;.pdf", "100% done~!.pdf", "a+b=c&d.pdf"})
+        void extValue_containsOnlyRfc5987AttrCharsOrPctEncoded(String name) {
+            String value = extValue(dispositionFor(name));
+
+            assertThat(value).matches("([A-Za-z0-9!#$&+\\-.^_`|~]|%[0-9A-F]{2})+");
+            assertThat(URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8)).isEqualTo(name);
         }
 
         @Test
@@ -521,6 +563,228 @@ class FileResponseBuilderTest {
             assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_RANGE))
                     .isEqualTo("bytes 0-1023/1024");
             assertThat(response.getHeaders().getContentLength()).isEqualTo(1024);
+        }
+
+        // ── 416 must not carry the file body ──
+
+        @Test
+        void unsatisfiableRange_resourceBody_returns416WithoutBody() {
+            Resource resource = new ByteArrayResource(new byte[1024]);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata)
+                    .range("bytes=2000-3000")
+                    .body(resource);
+
+            assertThat(response.getStatusCode().value()).isEqualTo(416);
+            assertThat(response.getBody()).isNull();
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_RANGE))
+                    .isEqualTo("bytes */1024");
+        }
+
+        @Test
+        void unsatisfiableRange_nonResourceBody_returns416WithoutBody() {
+            ResponseEntity<String> response = FileResponseBuilder.download(metadata)
+                    .range("bytes=abc-def")
+                    .body("data");
+
+            assertThat(response.getStatusCode().value()).isEqualTo(416);
+            assertThat(response.getBody()).isNull();
+        }
+
+        @Test
+        void unsatisfiableRange_closesInputStreamResourceStream() {
+            TrackingInputStream stream = new TrackingInputStream(new byte[1024]);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata)
+                    .range("bytes=5000-")
+                    .body(new InputStreamResource(stream));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(416);
+            assertThat(stream.closed).isTrue();
+        }
+
+        @Test
+        void unsatisfiableRange_closesAutoCloseableBody() {
+            TrackingInputStream stream = new TrackingInputStream(new byte[1024]);
+
+            ResponseEntity<InputStream> response = FileResponseBuilder.download(metadata)
+                    .range("bytes=5000-")
+                    .body((InputStream) stream);
+
+            assertThat(response.getStatusCode().value()).isEqualTo(416);
+            assertThat(stream.closed).isTrue();
+        }
+
+        // ── Range with single-use streams (the documented usage) ──
+
+        @Test
+        void inputStreamResource_midRange_returnsRequestedBytes() throws Exception {
+            byte[] data = "0123456789abcdefghij".getBytes(StandardCharsets.UTF_8);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=10-14")
+                    .body(new InputStreamResource(new ByteArrayInputStream(data)));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(206);
+            assertThat(response.getHeaders().getContentLength()).isEqualTo(5);
+            assertThat(response.getBody().contentLength()).isEqualTo(5);
+            assertThat(new String(response.getBody().getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("abcde");
+        }
+
+        @Test
+        void rangeResource_contentLength_doesNotConsumeSingleUseStream() throws Exception {
+            // Spring calls contentLength() when Content-Length is not preset; the
+            // AbstractResource default would read (and exhaust) the InputStreamResource.
+            byte[] data = "0123456789".getBytes(StandardCharsets.UTF_8);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=2-4")
+                    .body(new InputStreamResource(new ByteArrayInputStream(data)));
+
+            Resource body = response.getBody();
+            assertThat(body.contentLength()).isEqualTo(3);
+            assertThat(new String(body.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("234");
+        }
+
+        @Test
+        void suffixRange_onInputStreamResource_returnsTail() throws Exception {
+            byte[] data = "0123456789".getBytes(StandardCharsets.UTF_8);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=-3")
+                    .body(new InputStreamResource(new ByteArrayInputStream(data)));
+
+            assertThat(new String(response.getBody().getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("789");
+        }
+
+        @Test
+        void checksumVerifyingStream_midRange_works() throws Exception {
+            // verify-checksum-on-download=true wraps content in ChecksumVerifyingInputStream;
+            // Range seeking must not fail on it.
+            byte[] data = "0123456789".getBytes(StandardCharsets.UTF_8);
+            Sha256ChecksumCalculator calc = new Sha256ChecksumCalculator();
+            InputStream verifying = new ChecksumVerifyingInputStream(
+                    new ByteArrayInputStream(data), calc.newComputation(), calc.checksum(data), "k");
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=4-6")
+                    .body(new InputStreamResource(verifying));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(206);
+            assertThat(new String(response.getBody().getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("456");
+        }
+
+        @Test
+        void seekFailure_closesUnderlyingStream() {
+            // Declared length larger than the actual content: seek runs past EOF.
+            TrackingInputStream stream = new TrackingInputStream(new byte[3]);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.download("f.txt")
+                    .contentLength(100)
+                    .range("bytes=50-60")
+                    .body(new InputStreamResource(stream));
+
+            assertThatThrownBy(() -> response.getBody().getInputStream())
+                    .isInstanceOf(IOException.class);
+            assertThat(stream.closed).isTrue();
+        }
+    }
+
+    // ── Written through Spring's ResourceHttpMessageConverter (what MVC does) ──
+
+    @Nested
+    class HttpWritePath {
+
+        @Test
+        void rangeResponse_writesExactlyRequestedBytes() throws Exception {
+            byte[] data = "0123456789abcdefghij".getBytes(StandardCharsets.UTF_8);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.inline("f.txt")
+                    .contentType("text/plain")
+                    .contentLength(data.length)
+                    .range("bytes=5-9")
+                    .body(new InputStreamResource(new ByteArrayInputStream(data)));
+
+            CapturingOutputMessage out = new CapturingOutputMessage();
+            out.getHeaders().putAll(response.getHeaders());
+            new ResourceHttpMessageConverter().write(response.getBody(), MediaType.TEXT_PLAIN, out);
+
+            assertThat(out.body.toString(StandardCharsets.UTF_8)).isEqualTo("56789");
+            assertThat(out.getHeaders().getContentLength()).isEqualTo(5);
+        }
+
+        @Test
+        void rangeResponse_withoutPresetContentLength_usesRangeLength() throws Exception {
+            // The converter computes Content-Length via contentLength() when the
+            // header is absent; that must not drain the single-use stream.
+            byte[] data = "0123456789".getBytes(StandardCharsets.UTF_8);
+
+            ResponseEntity<Resource> response = FileResponseBuilder.inline("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=2-4")
+                    .body(new InputStreamResource(new ByteArrayInputStream(data)));
+
+            CapturingOutputMessage out = new CapturingOutputMessage();
+            new ResourceHttpMessageConverter().write(response.getBody(), MediaType.TEXT_PLAIN, out);
+
+            assertThat(out.getHeaders().getContentLength()).isEqualTo(3);
+            assertThat(out.body.toString(StandardCharsets.UTF_8)).isEqualTo("234");
+        }
+
+        @Test
+        void checksumVerifiedRange_writesRequestedBytes() throws Exception {
+            byte[] data = "0123456789".getBytes(StandardCharsets.UTF_8);
+            Sha256ChecksumCalculator calc = new Sha256ChecksumCalculator();
+            InputStream verifying = new ChecksumVerifyingInputStream(
+                    new ByteArrayInputStream(data), calc.newComputation(), calc.checksum(data), "k");
+
+            ResponseEntity<Resource> response = FileResponseBuilder.inline("f.txt")
+                    .contentLength(data.length)
+                    .range("bytes=7-")
+                    .body(new InputStreamResource(verifying));
+
+            CapturingOutputMessage out = new CapturingOutputMessage();
+            out.getHeaders().putAll(response.getHeaders());
+            new ResourceHttpMessageConverter().write(response.getBody(), MediaType.TEXT_PLAIN, out);
+
+            assertThat(out.body.toString(StandardCharsets.UTF_8)).isEqualTo("789");
+        }
+    }
+
+    private static final class CapturingOutputMessage implements HttpOutputMessage {
+        private final HttpHeaders headers = new HttpHeaders();
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+        @Override
+        public OutputStream getBody() {
+            return body;
+        }
+
+        @Override
+        public HttpHeaders getHeaders() {
+            return headers;
+        }
+    }
+
+    private static final class TrackingInputStream extends ByteArrayInputStream {
+        boolean closed;
+
+        TrackingInputStream(byte[] data) {
+            super(data);
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            super.close();
         }
     }
 

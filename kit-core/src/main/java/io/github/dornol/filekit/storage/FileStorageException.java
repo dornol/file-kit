@@ -65,6 +65,14 @@ public class FileStorageException extends RuntimeException {
     /** Image processing (metadata extraction or resize) failed. */
     public static final String IMAGE_PROCESSING_FAILED = "file-kit.image.processing-failed";
 
+    /**
+     * Image dimensions exceed the configured pixel limit; the image was rejected
+     * before decoding. See {@link io.github.dornol.filekit.image.ImageIOLimits}.
+     *
+     * @since 0.2.4
+     */
+    public static final String IMAGE_TOO_LARGE = "file-kit.image.too-large";
+
     /** Pre-signed URL generation failed. */
     public static final String PRESIGNED_URL_FAILED = "file-kit.storage.presigned-url-failed";
 

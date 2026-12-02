@@ -201,6 +201,73 @@ class SignedUrlSignerTest {
         assertTrue(fragment.contains("&sig="));
     }
 
+    // S14 — caller-supplied exp outside Instant's range must not escape as DateTimeException
+    @Test
+    void verify_maxLongExp_throwsInvalidSignature_notDateTimeException() {
+        SignedUrlSigner signer = newSigner();
+        String sig = sigFromFragment(signer.sign("file-123", FIXED_NOW.plus(Duration.ofHours(1))));
+
+        assertThrows(SignedUrlInvalidSignatureException.class,
+                () -> signer.verify("file-123", Long.MAX_VALUE, sig));
+    }
+
+    @Test
+    void verify_justAboveInstantMax_throwsInvalidSignature() {
+        SignedUrlSigner signer = newSigner();
+        long exp = Instant.MAX.getEpochSecond() + 1;
+
+        assertThrows(SignedUrlInvalidSignatureException.class,
+                () -> signer.verify("file-123", exp, "AAAA"));
+    }
+
+    @Test
+    void verify_minLongExp_throwsExpired_withReadableMessage() {
+        SignedUrlSigner signer = newSigner();
+
+        SignedUrlExpiredException ex = assertThrows(SignedUrlExpiredException.class,
+                () -> signer.verify("file-123", Long.MIN_VALUE, "AAAA"));
+        assertTrue(ex.getMessage().contains(String.valueOf(Long.MIN_VALUE)));
+    }
+
+    @Test
+    void verify_negativeExpInRange_throwsExpired() {
+        SignedUrlSigner signer = newSigner();
+
+        SignedUrlExpiredException ex = assertThrows(SignedUrlExpiredException.class,
+                () -> signer.verify("file-123", -1, "AAAA"));
+        assertTrue(ex.getMessage().contains("1969-12-31T23:59:59Z"));
+    }
+
+    // Boundary semantics preserved: exp is a whole second; expired once "now" passes it.
+    @Test
+    void verify_expEqualsNow_exactSecond_isValid() {
+        SignedUrlSigner signer = newSigner(); // FIXED_NOW has 0 nanos
+        long exp = FIXED_NOW.getEpochSecond();
+        String sig = sigFromFragment(signer.sign("file-123", FIXED_NOW));
+
+        assertDoesNotThrow(() -> signer.verify("file-123", exp, sig));
+    }
+
+    @Test
+    void verify_expEqualsNowSecond_withNanosElapsed_isExpired() {
+        Instant nowWithNanos = FIXED_NOW.plusNanos(1);
+        SignedUrlSigner signer = new SignedUrlSigner(SECRET, Clock.fixed(nowWithNanos, ZoneOffset.UTC));
+        long exp = FIXED_NOW.getEpochSecond();
+        String sig = sigFromFragment(signer.sign("file-123", FIXED_NOW));
+
+        assertThrows(SignedUrlExpiredException.class,
+                () -> signer.verify("file-123", exp, sig));
+    }
+
+    @Test
+    void verify_farFutureValidSignature_ok() {
+        SignedUrlSigner signer = newSigner();
+        Instant far = Instant.parse("9999-12-31T23:59:59Z");
+        String fragment = signer.sign("file-123", far);
+
+        assertDoesNotThrow(() -> signer.verify("file-123", far.getEpochSecond(), sigFromFragment(fragment)));
+    }
+
     // --- helper ---
 
     private static final class MutableClock extends Clock {

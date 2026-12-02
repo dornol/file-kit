@@ -34,7 +34,10 @@ public class TikaFileFormatExtractor implements FileFormatExtractor {
         try {
             MimeType type = MimeTypes.getDefaultMimeTypes().forName(mimeType);
             String ext = type.getExtension();
-            return ext.startsWith(".") ? ext.substring(1) : ext;
+            ext = ext.startsWith(".") ? ext.substring(1) : ext;
+            // Some detected types have no registered extension (e.g. OLE2
+            // "application/x-tika-msoffice"); FileFormat rejects blank ones.
+            return ext.isBlank() ? "bin" : ext;
         } catch (MimeTypeException e) {
             return "bin";
         }

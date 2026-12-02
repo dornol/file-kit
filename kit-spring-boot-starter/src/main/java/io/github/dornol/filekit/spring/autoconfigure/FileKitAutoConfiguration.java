@@ -47,6 +47,7 @@ import io.github.dornol.filekit.upload.FileUploadService;
 import io.github.dornol.filekit.validator.DefaultMediaTypeDetector;
 import io.github.dornol.filekit.validator.FileValidationHelper;
 import io.github.dornol.filekit.validator.MediaTypeDetector;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,6 +60,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.ClassUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -78,9 +81,18 @@ import java.util.List;
  *
  * <p>All beans are {@code @ConditionalOnMissingBean}, so user-defined beans always take priority.</p>
  *
+ * <p>Ordered after Spring Boot's meter-registry auto-configuration (referenced by
+ * name for both Boot 3 and Boot 4) so that {@link FileKitMetrics}'s
+ * {@code @ConditionalOnBean(MeterRegistry)} sees the actuator-provided registry.</p>
+ *
  * @see FileKitProperties
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        // Spring Boot 4 (spring-boot-micrometer-metrics)
+        "org.springframework.boot.micrometer.metrics.autoconfigure.CompositeMeterRegistryAutoConfiguration",
+        // Spring Boot 3 (spring-boot-actuator-autoconfigure)
+        "org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration"
+})
 @EnableConfigurationProperties(FileKitProperties.class)
 public class FileKitAutoConfiguration {
 
@@ -180,17 +192,21 @@ public class FileKitAutoConfiguration {
         long maxUploadSize = properties.getMaxUploadSize();
         VirusScanner virusScanner = virusScannerProvider.getIfAvailable();
         QuotaChecker quotaChecker = quotaCheckerProvider.getIfAvailable();
-        log.info("Registering FileUploadService (maxUploadSize={}, virusScanner={}, encryption={}, quota={})",
+        boolean deduplication = properties.isDeduplicationEnabled();
+        log.info("Registering FileUploadService (maxUploadSize={}, virusScanner={}, encryption={}, quota={}, deduplication={})",
                 maxUploadSize == 0 ? "unlimited" : maxUploadSize,
                 virusScanner != null ? virusScanner.getClass().getSimpleName() : "none",
                 fileEncryptor.getClass().getSimpleName(),
-                quotaChecker != null ? "enabled" : "none");
+                quotaChecker != null ? "enabled" : "none",
+                deduplication);
         return FileUploadService.builder(checksumCalculator, metadataRepository, formatExtractor, storageResolver)
                 .maxUploadSize(maxUploadSize)
                 .virusScanner(virusScanner)
                 .fileEncryptor(fileEncryptor)
                 .quotaChecker(quotaChecker)
                 .eventPublisher(eventPublisher)
+                .deduplication(deduplication)
+                .tempDirectory(tempDirectory(properties))
                 .build();
     }
 
@@ -203,7 +219,8 @@ public class FileKitAutoConfiguration {
     @ConditionalOnBean(FileUploadService.class)
     public ReactiveFileUploadService reactiveFileUploadService(FileUploadService fileUploadService,
                                                                FileKitProperties properties) {
-        return new ReactiveFileUploadService(fileUploadService, properties.getMaxUploadSize());
+        return new ReactiveFileUploadService(fileUploadService, properties.getMaxUploadSize(),
+                tempDirectory(properties));
     }
 
     @Bean
@@ -220,7 +237,8 @@ public class FileKitAutoConfiguration {
                 properties.getMaxPresignedExpiration());
         FileDownloadService.Builder builder = FileDownloadService.builder(metadataRepository, storageResolver)
                 .fileEncryptor(fileEncryptor)
-                .eventPublisher(eventPublisher);
+                .eventPublisher(eventPublisher)
+                .tempDirectory(tempDirectory(properties));
         if (properties.isVerifyChecksumOnDownload()) {
             builder.checksumCalculator(checksumCalculator);
         }
@@ -258,10 +276,12 @@ public class FileKitAutoConfiguration {
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
     public SpringDownloadService springDownloadService(FileMetadataRepository metadataRepository,
                                                        FileStorageResolver storageResolver,
-                                                       FileEncryptor fileEncryptor) {
+                                                       FileEncryptor fileEncryptor,
+                                                       FileKitProperties properties) {
         log.info("Registering SpringDownloadService");
         return SpringDownloadService.builder(metadataRepository, storageResolver)
                 .fileEncryptor(fileEncryptor)
+                .tempDirectory(tempDirectory(properties))
                 .build();
     }
 
@@ -274,30 +294,30 @@ public class FileKitAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageResizer imageResizer(ImageMetadataExtractor metadataExtractor) {
+    public ImageResizer imageResizer(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOResizer");
-        return new ImageIOResizer(metadataExtractor);
+        return new ImageIOResizer(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageWatermarker imageWatermarker(ImageMetadataExtractor metadataExtractor) {
+    public ImageWatermarker imageWatermarker(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOWatermarker");
-        return new ImageIOWatermarker(metadataExtractor);
+        return new ImageIOWatermarker(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageRotator imageRotator(ImageMetadataExtractor metadataExtractor) {
+    public ImageRotator imageRotator(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIORotator");
-        return new ImageIORotator(metadataExtractor);
+        return new ImageIORotator(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageCropper imageCropper(ImageMetadataExtractor metadataExtractor) {
+    public ImageCropper imageCropper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOCropper");
-        return new ImageIOCropper(metadataExtractor);
+        return new ImageIOCropper(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
@@ -316,16 +336,16 @@ public class FileKitAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ExifStripper exifStripper(ImageMetadataExtractor metadataExtractor) {
+    public ExifStripper exifStripper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
         log.debug("Registering default ImageIOExifStripper");
-        return new ImageIOExifStripper(metadataExtractor);
+        return new ImageIOExifStripper(metadataExtractor, properties.getImageMaxPixels());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ImageFormatConverter imageFormatConverter() {
+    public ImageFormatConverter imageFormatConverter(FileKitProperties properties) {
         log.debug("Registering default ImageIOFormatConverter");
-        return new ImageIOFormatConverter();
+        return new ImageIOFormatConverter(properties.getImageMaxPixels());
     }
 
     @Bean
@@ -334,13 +354,25 @@ public class FileKitAutoConfiguration {
     public FileTransferService fileTransferService(FileMetadataRepository metadataRepository,
                                                     FileStorageResolver storageResolver,
                                                     ObjectProvider<QuotaChecker> quotaCheckerProvider,
-                                                    FileEventPublisher eventPublisher) {
+                                                    FileEventPublisher eventPublisher,
+                                                    FileKitProperties properties) {
         QuotaChecker quotaChecker = quotaCheckerProvider.getIfAvailable();
         log.info("Registering FileTransferService (quota={})", quotaChecker != null ? "enabled" : "none");
         return FileTransferService.builder(metadataRepository, storageResolver)
                 .quotaChecker(quotaChecker)
                 .eventPublisher(eventPublisher)
+                .tempDirectory(tempDirectory(properties))
                 .build();
+    }
+
+    /** The configured temp directory, checked at startup rather than on the first upload. */
+    private static @Nullable Path tempDirectory(FileKitProperties properties) {
+        Path dir = properties.getTempDirectory();
+        if (dir != null && (!Files.isDirectory(dir) || !Files.isWritable(dir))) {
+            throw new IllegalStateException(
+                    "file-kit.temp-directory must be an existing, writable directory: " + dir);
+        }
+        return dir;
     }
 
     @Configuration

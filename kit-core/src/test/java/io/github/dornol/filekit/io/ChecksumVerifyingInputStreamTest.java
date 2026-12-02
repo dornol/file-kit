@@ -112,11 +112,64 @@ class ChecksumVerifyingInputStreamTest {
         assertTrue(inner.closed.get(), "underlying stream must be closed even after verify failure");
     }
 
-    // T8 — skip is unsupported
+    // T8 — skip reads through and keeps the checksum consistent
     @Test
-    void skip_unsupported() throws IOException {
-        try (InputStream in = wrap("abc".getBytes(), "any")) {
-            assertThrows(UnsupportedOperationException.class, () -> in.skip(1));
+    void skip_thenReadRest_verifiesWholeContent() throws IOException {
+        byte[] data = "hello world".getBytes();
+        String hash = CALC.checksum(data);
+
+        try (InputStream in = wrap(data, hash)) {
+            assertEquals(6, in.skip(6));
+            assertArrayEquals("world".getBytes(), in.readAllBytes()); // EOF → verify passes
+        }
+    }
+
+    @Test
+    void skipNBytes_supported() throws IOException {
+        byte[] data = "0123456789".getBytes();
+        try (InputStream in = wrap(data, CALC.checksum(data))) {
+            in.skipNBytes(4);
+            assertEquals('4', in.read());
+        }
+    }
+
+    @Test
+    void skip_bytesStillCountTowardsChecksum_mismatchDetected() throws IOException {
+        // Skipped bytes must be hashed: a hash of only the tail must NOT verify.
+        byte[] data = "hello world".getBytes();
+        String tailOnlyHash = CALC.checksum("world".getBytes());
+
+        try (InputStream in = wrap(data, tailOnlyHash)) {
+            in.skip(6);
+            FileStorageException ex = assertThrows(FileStorageException.class, in::readAllBytes);
+            assertEquals(FileStorageException.CHECKSUM_MISMATCH, ex.getMessageKey());
+        }
+    }
+
+    @Test
+    void skip_largerThanContent_returnsActualAndVerifiesAtEof() throws IOException {
+        byte[] data = "abc".getBytes();
+        try (InputStream in = wrap(data, CALC.checksum(data))) {
+            assertEquals(3, in.skip(100));
+            assertEquals(-1, in.read());
+        }
+    }
+
+    @Test
+    void skip_pastEndWithMismatch_throws() throws IOException {
+        try (InputStream in = wrap("abc".getBytes(), "deadbeef")) {
+            FileStorageException ex = assertThrows(FileStorageException.class, () -> in.skip(100));
+            assertEquals(FileStorageException.CHECKSUM_MISMATCH, ex.getMessageKey());
+        }
+    }
+
+    @Test
+    void skip_nonPositive_returnsZero() throws IOException {
+        byte[] data = "abc".getBytes();
+        try (InputStream in = wrap(data, CALC.checksum(data))) {
+            assertEquals(0, in.skip(0));
+            assertEquals(0, in.skip(-5));
+            assertArrayEquals(data, in.readAllBytes());
         }
     }
 

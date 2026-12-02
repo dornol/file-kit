@@ -12,12 +12,19 @@ import java.net.URLConnection;
  *
  * <ol>
  *   <li>Magic-byte sniffing via {@link MagicByteMatcher} — covers PDF, ZIP,
- *       PNG, JPEG, GIF, BMP, WebP, MP4, OGG, Zstandard.</li>
+ *       PNG, JPEG, GIF, BMP (structurally checked), WebP, OGG, Zstandard, and
+ *       ISO base media by brand: MP4, HEIC/HEIF, AVIF, M4A, M4V, QuickTime,
+ *       3GPP.</li>
  *   <li>JDK {@link URLConnection#guessContentTypeFromStream(InputStream)} —
  *       catches anything the magic-byte table misses (notably some text
  *       subtypes).</li>
  *   <li>JDK {@link URLConnection#guessContentTypeFromName(String)} — filename
- *       extension fallback.</li>
+ *       extension fallback. When content was supplied, the filename is
+ *       <b>not</b> trusted for formats that carry a signature (PNG, JPEG,
+ *       PDF, ZIP, ...): content lacking it is reported as
+ *       {@code application/octet-stream} (since 0.2.4; before, an executable
+ *       named {@code x.png} was reported as {@code image/png}). Signature-less
+ *       formats such as plain text still fall back to the name.</li>
  *   <li>{@code application/octet-stream} when all probes return {@code null}.</li>
  * </ol>
  *
@@ -65,6 +72,10 @@ public class DefaultMediaTypeDetector implements MediaTypeDetector {
         if (filename != null) {
             String byName = URLConnection.guessContentTypeFromName(filename);
             if (byName != null) {
+                if (inputStream != null && MagicByteMatcher.hasSignature(byName)) {
+                    // The name claims a format whose signature the content lacks.
+                    return DEFAULT_MEDIA_TYPE;
+                }
                 return byName;
             }
         }

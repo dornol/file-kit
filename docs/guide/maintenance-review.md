@@ -41,10 +41,12 @@ fixed set.
 
 ### Concurrent checksum deduplication
 
-Status: partially implemented on 2026-08-12.
+Status: partially implemented on 2026-08-12. Deduplication became opt-in
+(disabled by default) in 0.2.4; everything below applies only when it is
+enabled.
 
 The checksum lookup and metadata save are not an atomic operation. Repository
-implementations should put a unique constraint on the checksum column. When a
+implementations may put a unique constraint on the checksum column. When a
 constraint violation occurs, `FileUploadService` re-reads the existing metadata
 by checksum and returns it after cleaning up the newly uploaded storage object.
 Repositories still need to define the unique constraint and use a

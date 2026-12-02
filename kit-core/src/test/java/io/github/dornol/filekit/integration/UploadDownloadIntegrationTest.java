@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -44,6 +45,7 @@ class UploadDownloadIntegrationTest {
     private InMemoryFileStorage memoryStorage;
     private InMemoryMetadataRepository metadataRepository;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileDownloadService downloadService;
     private FileDeleteService deleteService;
 
@@ -57,6 +59,8 @@ class UploadDownloadIntegrationTest {
 
         uploadService = FileUploadService.builder(checksumCalculator, metadataRepository,
                 formatExtractor, storageResolver).build();
+        dedupUploadService = FileUploadService.builder(checksumCalculator, metadataRepository,
+                formatExtractor, storageResolver).deduplication(true).build();
         downloadService = FileDownloadService.builder(metadataRepository, storageResolver).build();
         deleteService = FileDeleteService.builder(metadataRepository, storageResolver).build();
     }
@@ -122,18 +126,70 @@ class UploadDownloadIntegrationTest {
     @Nested
     class Deduplication {
 
+
         @Test
-        void sameContent_returnsSameMetadata() throws IOException {
+        void sameContent_dedupEnabled_returnsSameMetadata() throws IOException {
             byte[] content = "duplicate content".getBytes();
 
-            FileMetadata first = uploadService.upload(
+            FileMetadata first = dedupUploadService.upload(
                     new TestFileSource("first.txt", content), StorageType.MEMORY, "bucket");
-            FileMetadata second = uploadService.upload(
+            FileMetadata second = dedupUploadService.upload(
                     new TestFileSource("second.txt", content), StorageType.MEMORY, "bucket");
 
             assertEquals(first.key(), second.key());
             assertEquals(first.checksum(), second.checksum());
             assertEquals(1, memoryStorage.size(), "Only one file should be stored");
+        }
+
+        @Test
+        void sameContent_default_storesSeparateCopies() throws IOException {
+            byte[] content = "duplicate content".getBytes();
+
+            FileMetadata first = uploadService.upload(
+                    new TestFileSource("first.txt", content), StorageType.MEMORY, "bucket-a");
+            FileMetadata second = uploadService.upload(
+                    new TestFileSource("second.txt", content), StorageType.MEMORY, "bucket-b");
+
+            assertNotEquals(first.key(), second.key());
+            assertEquals(first.checksum(), second.checksum());
+            assertEquals(2, memoryStorage.size());
+            // Each uploader sees only their own name and location
+            assertEquals("second.txt", second.name());
+            assertEquals("bucket-b", second.location().bucket());
+        }
+
+        @Test
+        void sameContent_default_deletingOneKeepsTheOther() throws IOException {
+            byte[] content = "shared content".getBytes();
+            FileMetadata alice = uploadService.upload(
+                    new TestFileSource("alice.txt", content), StorageType.MEMORY, "bucket");
+            FileMetadata bob = uploadService.upload(
+                    new TestFileSource("bob.txt", content), StorageType.MEMORY, "bucket");
+
+            deleteService.delete(alice.key());
+
+            assertNull(metadataRepository.findByKey(alice.key()));
+            try (InputStream download = downloadService.download(bob.key()).content()) {
+                assertArrayEquals(content, download.readAllBytes());
+            }
+            assertEquals(1, memoryStorage.size());
+        }
+
+        @Test
+        void sameContent_dedupEnabled_deletingOneRemovesShared_documentedRisk() throws IOException {
+            byte[] content = "shared content".getBytes();
+            FileMetadata alice = dedupUploadService.upload(
+                    new TestFileSource("alice.txt", content), StorageType.MEMORY, "bucket");
+            FileMetadata bob = dedupUploadService.upload(
+                    new TestFileSource("bob.txt", content), StorageType.MEMORY, "bucket");
+
+            deleteService.delete(alice.key());
+
+            // Bob was handed alice's key — documented consequence of enabling dedup
+            assertEquals(alice.key(), bob.key());
+            assertEquals("alice.txt", bob.name());
+            assertNull(metadataRepository.findByKey(bob.key()));
+            assertEquals(0, memoryStorage.size());
         }
 
         @Test

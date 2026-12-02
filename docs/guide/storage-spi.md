@@ -6,7 +6,7 @@ file-kit routes all persistence through the `FileStorage` SPI. Register a `FileS
 
 | Interface | Purpose | Default |
 |---|---|---|
-| `ChecksumCalculator` | Content checksum for deduplication | `Sha256ChecksumCalculator` (auto-registered) |
+| `ChecksumCalculator` | Content checksum (integrity, optional deduplication) | `Sha256ChecksumCalculator` (auto-registered) |
 | `FileFormatExtractor` | Detect MIME + extension from content | **You provide** |
 | `FileMetadataRepository` | Persist + query file metadata | **You provide** |
 | `FileStorage` | Store + load file bytes | Built-in: `LocalFileStorage`, `InMemoryFileStorage` |

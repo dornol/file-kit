@@ -191,6 +191,81 @@ class FileTransferServiceTest {
                     () -> service.copy("source-key", StorageType.S3, "target-bucket"));
             assertEquals(FileStorageException.UPLOAD_FAILED, ex.getMessageKey());
         }
+
+        @Test
+        void uploadFails_doesNotDeleteFromTarget() {
+            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(sourceStorage);
+            when(storageResolver.resolve(StorageType.S3)).thenReturn(targetStorage);
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream("hello".getBytes()));
+            when(targetStorage.upload(any(FileUploadCommand.class)))
+                    .thenThrow(new FileStorageException(FileStorageException.UPLOAD_FAILED, "Upload failed"));
+
+            assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.S3, "target-bucket"));
+            verify(targetStorage, never()).delete(any());
+        }
+
+        @Test
+        void saveFails_deletesUploadedTargetObject() {
+            // e.g. a unique checksum constraint rejecting the second record
+            setupCopyMocks();
+            RuntimeException constraint = new IllegalStateException("duplicate checksum");
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(constraint);
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(FileStorageException.COPY_FAILED, ex.getMessageKey());
+            assertEquals(constraint, ex.getCause());
+            ArgumentCaptor<FileMetadata> deleted = ArgumentCaptor.forClass(FileMetadata.class);
+            verify(targetStorage).delete(deleted.capture());
+            assertEquals("target-bucket", deleted.getValue().location().bucket());
+            assertEquals("new-obj-key", deleted.getValue().location().objectKey());
+            verify(sourceStorage, never()).delete(any());
+        }
+
+        @Test
+        void saveFailsWithFileStorageException_propagatedAsIs_andTargetCleaned() {
+            setupCopyMocks();
+            FileStorageException saveEx = new FileStorageException(FileStorageException.UPLOAD_FAILED, "db down");
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(saveEx);
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(saveEx, ex);
+            verify(targetStorage).delete(any(FileMetadata.class));
+        }
+
+        @Test
+        void saveFails_andCleanupFails_cleanupErrorSuppressed() {
+            setupCopyMocks();
+            RuntimeException constraint = new IllegalStateException("duplicate checksum");
+            RuntimeException cleanup = new IllegalStateException("cleanup failed");
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(constraint);
+            doThrow(cleanup).when(targetStorage).delete(any(FileMetadata.class));
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(constraint, ex.getCause());
+            assertEquals(List.of(cleanup), List.of(constraint.getSuppressed()));
+        }
+
+        @Test
+        void saveFails_noCopiedEvent() {
+            FileEventListener listener = mock(FileEventListener.class);
+            service = FileTransferService.builder(metadataRepository, storageResolver)
+                    .eventPublisher(new FileEventPublisher(List.of(listener)))
+                    .build();
+            setupCopyMocks();
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(new IllegalStateException("dup"));
+
+            assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.S3, "target-bucket"));
+            verify(listener, never()).onCopied(any(), any());
+        }
     }
 
     // ── Move ────────────────────────────────────────────────────────
@@ -292,6 +367,20 @@ class FileTransferServiceTest {
             verify(sourceStorage).delete(sourceMetadata);
             verify(metadataRepository).deleteByKey("source-key");
         }
+
+        @Test
+        void saveFails_sourceUntouched_targetCleaned() {
+            setupCopyMocks();
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(new IllegalStateException("dup"));
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> service.move("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(FileStorageException.COPY_FAILED, ex.getMessageKey());
+            verify(targetStorage).delete(any(FileMetadata.class));
+            verify(metadataRepository, never()).deleteByKey("source-key");
+            verify(sourceStorage, never()).delete(any());
+        }
     }
 
     // ── Parameter validation ────────────────────────────────────────
@@ -347,7 +436,7 @@ class FileTransferServiceTest {
 
         @Test
         void copy_quotaExceeded_throwsBeforeUpload() {
-            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            setupCopyMocks();
             doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
                     .when(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
 
@@ -359,7 +448,7 @@ class FileTransferServiceTest {
 
         @Test
         void move_quotaExceeded_throwsBeforeUpload() {
-            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            setupCopyMocks();
             doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
                     .when(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
 
@@ -378,6 +467,36 @@ class FileTransferServiceTest {
             assertNotNull(copied);
             verify(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
             verify(metadataRepository).save(any());
+        }
+
+        @Test
+        void copy_quotaUsesStoredSize_notMetadataSize() {
+            setupCopyMocks();
+            // Stored object (e.g. encrypted: IV + ciphertext + tag) is larger than metadata.size()
+            byte[] stored = new byte[33];
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream(stored));
+
+            FileMetadata copied = serviceWithQuota.copy("source-key", StorageType.S3, "target-bucket");
+
+            verify(quotaChecker).check(StorageType.S3, "target-bucket", 33L);
+            verify(quotaChecker, never()).check(StorageType.S3, "target-bucket", 5L);
+            // metadata keeps the plaintext size
+            assertEquals(5L, copied.size());
+        }
+
+        @Test
+        void copy_storedSizeOverQuota_rejectedEvenIfPlaintextFits() {
+            setupCopyMocks();
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream(new byte[33]));
+            doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
+                    .when(quotaChecker).check(StorageType.S3, "target-bucket", 33L);
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> serviceWithQuota.copy("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(FileStorageException.QUOTA_EXCEEDED, ex.getMessageKey());
+            verify(targetStorage, never()).upload(any());
+            verify(metadataRepository, never()).save(any());
         }
 
         @Test

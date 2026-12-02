@@ -51,10 +51,18 @@ class FilenameValidatorTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"..", "../etc/passwd", "foo/../bar", "path/file.txt",
-                "path\\file.txt", "..\\etc\\passwd", "foo..bar"})
+        @ValueSource(strings = {"..", ".", "...", ".. ", " ..", ". .", "../etc/passwd", "foo/../bar",
+                "path/file.txt", "path\\file.txt", "..\\etc\\passwd", "/abs", "C:\\x"})
         void traversalCharacters_notSafe(String filename) {
             assertFalse(FilenameValidator.isSafe(filename));
+        }
+
+        // Since 0.2.4: consecutive dots without a separator are ordinary names.
+        @ParameterizedTest
+        @ValueSource(strings = {"foo..bar", "report..final.pdf", "wait....png", "..hidden",
+                "file..", "a.b..c...d.txt", "...txt", ".gitignore", ". hidden.txt"})
+        void consecutiveDots_withoutSeparator_safe(String filename) {
+            assertTrue(FilenameValidator.isSafe(filename));
         }
     }
 
@@ -62,9 +70,21 @@ class FilenameValidatorTest {
     class ContainsTraversalCharacters {
 
         @ParameterizedTest
-        @ValueSource(strings = {"..", "../etc", "foo/../bar", "a..b"})
-        void doubleDot_detected(String filename) {
+        @ValueSource(strings = {"..", ".", "...", ".. ", "  .  ", "../etc", "foo/../bar"})
+        void dotOnlyNamesAndSeparators_detected(String filename) {
             assertTrue(FilenameValidator.containsTraversalCharacters(filename));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a..b", "..hidden", "file..", "x...y.png"})
+        void dotsInsideName_notDetected(String filename) {
+            assertFalse(FilenameValidator.containsTraversalCharacters(filename));
+        }
+
+        @Test
+        void empty_notDetected() {
+            // Emptiness is isSafe's concern (blank check), not traversal.
+            assertFalse(FilenameValidator.containsTraversalCharacters(""));
         }
 
         @ParameterizedTest

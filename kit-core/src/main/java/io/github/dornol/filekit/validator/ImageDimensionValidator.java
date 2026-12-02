@@ -78,7 +78,10 @@ public final class ImageDimensionValidator {
             } finally {
                 reader.dispose();
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // ImageIO readers throw unchecked exceptions on malformed headers
+            // (e.g. NegativeArraySizeException for BMP, IndexOutOfBounds for GIF);
+            // that is invalid input, not a server error.
             log.debug("Failed to read image dimensions", e);
             return ValidationMessageKeys.IMAGE_NOT_READABLE;
         }

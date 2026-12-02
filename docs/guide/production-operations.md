@@ -21,16 +21,29 @@ unauthenticated demonstration controller.
 - `ClamAvVirusScanner` provides a bounded streaming adapter for ClamAV's
   `INSTREAM` protocol. The example registers it when
   `app.clamav.enabled=true`; configure its host/port and network timeouts
-  through environment variables in the production profile.
+  through environment variables in the production profile. The read timeout
+  also bounds each blocked write, so a wedged daemon that stops reading fails
+  the scan (`ERROR`, upload rejected) instead of hanging the upload thread.
+- The example S3 health check calls `ListBuckets`, which needs
+  `s3:ListAllMyBuckets`. With least-privilege credentials scoped to one
+  bucket, grant that permission or switch the check to `HeadBucket`.
 - Register a real `FileEncryptor` and keep
   `file-kit.encryption-required=true` in production.
 - Enforce allowed media types and image/archive resource limits per endpoint.
-- Keep temporary upload storage on a bounded, private filesystem.
+- Keep temporary upload storage on a bounded, private filesystem: set
+  `file-kit.temp-directory` (used by upload, download decryption, copy/move
+  and WebFlux part buffering; startup fails if it is missing or read-only).
 
 ## Metadata and object consistency
 
-- Add a unique database constraint on `checksum` when checksum deduplication
-  is enabled.
+- Checksum deduplication is disabled by default. Leave it off when uploads
+  belong to different users or tenants: with it on, uploaders of the same
+  content share one key and see each other's filename and bucket.
+- Add a unique database constraint on `checksum` only when deduplication is
+  enabled (without it, identical uploads would be rejected). Note that `FileTransferService.copy`/`move` intentionally create
+  a second record with the same checksum, so a strict unique constraint makes
+  them fail (the copied object is cleaned up). Scope the constraint
+  accordingly if you use the transfer service.
 - Treat storage upload and metadata persistence as a compensating transaction;
   subscribe to `onUploadFailed` for external bookkeeping.
 - Run a scheduled orphan cleanup job. The job should list objects from each

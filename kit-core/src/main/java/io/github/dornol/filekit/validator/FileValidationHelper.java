@@ -121,7 +121,10 @@ public class FileValidationHelper {
     public boolean isAnyFileEmpty(Iterable<? extends FileSource> files) {
         Objects.requireNonNull(files, "files");
         for (FileSource file : files) {
-            if (isFileEmpty(file)) {
+            // A null element is a missing file: report it as empty rather than
+            // failing validation with an exception. Validators check emptiness
+            // first, so the later checks never see the null.
+            if (file == null || isFileEmpty(file)) {
                 return true;
             }
         }

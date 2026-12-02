@@ -98,7 +98,8 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
     @Override
     public FileLocation upload(FileUploadCommand command) {
         String objectKey = keyStrategy.resolve(command.key(), command.extension());
-        Path target = validatePath(baseDir.resolve(command.bucket()).resolve(objectKey));
+        Path target = validatePath(baseDir.resolve(command.bucket()).resolve(objectKey),
+                FileStorageException.UPLOAD_FAILED);
         try {
             Files.createDirectories(target.getParent());
             validateExistingParentPath(target.getParent());
@@ -129,7 +130,7 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
 
     @Override
     public void delete(FileMetadata metadata) {
-        Path filePath = resolveFilePath(metadata);
+        Path filePath = resolveFilePath(metadata, FileStorageException.DELETE_FAILED);
         try {
             Files.deleteIfExists(filePath);
         } catch (IOException e) {
@@ -141,7 +142,7 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
 
     @Override
     public InputStream load(FileMetadata metadata) {
-        Path filePath = resolveFilePath(metadata);
+        Path filePath = resolveFilePath(metadata, FileStorageException.DOWNLOAD_FAILED);
         validateExistingPath(filePath);
         try {
             return Files.newInputStream(filePath);
@@ -154,23 +155,24 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
 
     @Override
     public String resolveUri(FileMetadata metadata) {
-        return resolveFilePath(metadata).toUri().toString();
+        return resolveFilePath(metadata, FileStorageException.DOWNLOAD_FAILED).toUri().toString();
     }
 
-    private Path resolveFilePath(FileMetadata metadata) {
+    private Path resolveFilePath(FileMetadata metadata, String errorKey) {
         return validatePath(baseDir
                 .resolve(metadata.location().bucket())
-                .resolve(metadata.location().objectKey()));
+                .resolve(metadata.location().objectKey()), errorKey);
     }
 
     /**
      * Validates that the resolved path is within baseDir after normalization.
+     *
+     * @param errorKey message key of the operation (upload, download or delete failure)
      */
-    private Path validatePath(Path path) {
+    private Path validatePath(Path path, String errorKey) {
         Path normalized = path.toAbsolutePath().normalize();
         if (!normalized.startsWith(baseDir)) {
-            throw new FileStorageException(FileStorageException.UPLOAD_FAILED,
-                    "Path traversal detected");
+            throw new FileStorageException(errorKey, "Path traversal detected");
         }
         return normalized;
     }

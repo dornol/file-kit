@@ -6,6 +6,7 @@ import io.github.dornol.filekit.io.BoundedInputStream;
 import io.github.dornol.filekit.storage.FileStorageException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.AbstractResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -157,8 +158,7 @@ public final class FileResponseBuilder {
                 return buildRangeResponse(byteRange);
             } catch (FileStorageException e) {
                 // 416 Range Not Satisfiable
-                return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
-                        .header(HttpHeaders.CONTENT_RANGE, "bytes */" + contentLength);
+                return unsatisfiableResponse();
             }
         }
 
@@ -201,21 +201,54 @@ public final class FileResponseBuilder {
     /**
      * Convenience method: builds the response and sets the body in one call.
      *
+     * <p>When a Range header was set and the body is a Spring {@link Resource},
+     * the full resource is wrapped so that only the requested byte range is
+     * written: pass the <b>full</b> content, do not pre-skip it yourself.</p>
+     *
+     * <p>If the Range header cannot be satisfied, a {@code 416} response
+     * <b>without a body</b> is returned and the given body is closed
+     * best-effort (an {@link InputStreamResource}'s stream or an
+     * {@link AutoCloseable} body), so open streams and decryption temp files
+     * are not leaked.</p>
+     *
      * @param body response body (typically a Spring {@link Resource})
      * @return complete ResponseEntity
      */
     public <T> ResponseEntity<T> body(T body) {
-        if (body instanceof Resource resource && rangeHeaderValue != null && contentLength != null) {
+        if (rangeHeaderValue != null && contentLength != null) {
+            ByteRange range;
             try {
-                ByteRange range = ByteRange.parse(rangeHeaderValue, contentLength);
+                range = ByteRange.parse(rangeHeaderValue, contentLength);
+            } catch (FileStorageException e) {
+                closeQuietly(body);
+                return unsatisfiableResponse().build();
+            }
+            if (body instanceof Resource resource) {
                 @SuppressWarnings("unchecked")
                 T ranged = (T) new RangeResource(resource, range);
-                return toResponseBuilder().body(ranged);
-            } catch (FileStorageException ignored) {
-                // toResponseBuilder() creates the 416 response.
+                return buildRangeResponse(range).body(ranged);
             }
+            return buildRangeResponse(range).body(body);
         }
         return toResponseBuilder().body(body);
+    }
+
+    private ResponseEntity.BodyBuilder unsatisfiableResponse() {
+        return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                .header(HttpHeaders.CONTENT_RANGE, "bytes */" + contentLength);
+    }
+
+    private static void closeQuietly(@Nullable Object body) {
+        try {
+            if (body instanceof AutoCloseable closeable) {
+                closeable.close();
+            } else if (body instanceof InputStreamResource isr) {
+                // Single-use resource that nobody will read now: release its stream.
+                isr.getInputStream().close();
+            }
+        } catch (Exception ignored) {
+            // best-effort cleanup; the 416 response is already determined
+        }
     }
 
     private static final class RangeResource extends AbstractResource {
@@ -234,22 +267,47 @@ public final class FileResponseBuilder {
         }
 
         @Override
+        public long contentLength() {
+            // Avoid AbstractResource's default, which reads the whole stream
+            // (and would consume a single-use InputStreamResource).
+            return range.length();
+        }
+
+        @Override
+        public boolean exists() {
+            return delegate.exists();
+        }
+
+        @Override
+        public @Nullable String getFilename() {
+            return delegate.getFilename();
+        }
+
+        @Override
         public InputStream getInputStream() throws IOException {
             InputStream input = delegate.getInputStream();
-            long remaining = range.start();
-            while (remaining > 0) {
-                long skipped = input.skip(remaining);
-                if (skipped > 0) {
-                    remaining -= skipped;
-                    continue;
+            try {
+                long remaining = range.start();
+                while (remaining > 0) {
+                    long skipped = input.skip(remaining);
+                    if (skipped > 0) {
+                        remaining -= skipped;
+                        continue;
+                    }
+                    if (input.read() == -1) {
+                        throw new IOException("Unable to seek to requested byte range");
+                    }
+                    remaining--;
                 }
-                if (input.read() == -1) {
+                return new BoundedInputStream(input, range.length());
+            } catch (IOException | RuntimeException e) {
+                try {
                     input.close();
-                    throw new IOException("Unable to seek to requested byte range");
+                } catch (IOException closeEx) {
+                    e.addSuppressed(closeEx);
                 }
-                remaining--;
+                throw e;
             }
-            return new BoundedInputStream(input, range.length());
         }
     }
 
@@ -258,8 +316,11 @@ public final class FileResponseBuilder {
         String fallback = filename.replaceAll("[^\\x20-\\x7E]", "_");
         // Escape backslashes and double quotes per RFC 6266 / RFC 2616 quoted-string
         String escapedFallback = fallback.replace("\\", "\\\\").replace("\"", "\\\"");
+        // RFC 5987 ext-value: URLEncoder leaves '*' as-is, but '*' is not an
+        // attr-char (it marks the extended parameter name), so encode it too.
         String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8)
-                .replace("+", "%20");
+                .replace("+", "%20")
+                .replace("*", "%2A");
 
         return String.format(Locale.ROOT,
                 "%s; filename=\"%s\"; filename*=UTF-8''%s",

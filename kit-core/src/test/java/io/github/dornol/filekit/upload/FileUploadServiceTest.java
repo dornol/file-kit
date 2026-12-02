@@ -35,14 +35,17 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -63,6 +66,7 @@ class FileUploadServiceTest {
     FileSource fileSource = mock(FileSource.class);
 
     FileUploadService service;
+    FileUploadService dedupService;
     FileUploadService serviceLimited;
 
     @BeforeEach
@@ -78,6 +82,8 @@ class FileUploadServiceTest {
         });
         service = FileUploadService.builder(checksumCalculator, metadataRepository,
                 formatExtractor, storageResolver).build();
+        dedupService = FileUploadService.builder(checksumCalculator, metadataRepository,
+                formatExtractor, storageResolver).deduplication(true).build();
         serviceLimited = FileUploadService.builder(checksumCalculator, metadataRepository,
                 formatExtractor, storageResolver).maxUploadSize(10).build();
     }
@@ -247,8 +253,8 @@ class FileUploadServiceTest {
         }
 
         @Test
-        void filenameWithDoubleDot_throws() {
-            when(fileSource.getOriginalFilename()).thenReturn("foo..bar.txt");
+        void filenameDotDot_throws() {
+            when(fileSource.getOriginalFilename()).thenReturn("..");
 
             FileStorageException ex = assertThrows(FileStorageException.class,
                     () -> service.upload(fileSource, StorageType.LOCAL, "bucket"));
@@ -340,6 +346,15 @@ class FileUploadServiceTest {
 
             FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "bucket");
             assertEquals("file.backup.txt", result.name());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"report..final.pdf", "wait....png", "foo..bar.txt"})
+        void consecutiveDotsInFilename_succeeds(String filename) throws IOException {
+            setupSuccessfulUpload(filename);
+
+            FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "bucket");
+            assertEquals(filename, result.name());
         }
 
         @Test
@@ -487,7 +502,7 @@ class FileUploadServiceTest {
             when(checksumCalculator.checksum(any(byte[].class))).thenReturn("abc123");
             when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
 
-            FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "my-bucket");
+            FileMetadata result = dedupService.upload(fileSource, StorageType.LOCAL, "my-bucket");
 
             assertEquals(existing, result);
             verify(formatExtractor, never()).extract(any());
@@ -499,7 +514,7 @@ class FileUploadServiceTest {
         void duplicateChecksum_doesNotInvokeEncryptor() throws IOException {
             FileEncryptor encryptor = mock(FileEncryptor.class);
             FileUploadService svc = FileUploadService.builder(checksumCalculator, metadataRepository,
-                    formatExtractor, storageResolver).fileEncryptor(encryptor).build();
+                    formatExtractor, storageResolver).fileEncryptor(encryptor).deduplication(true).build();
 
             byte[] content = "hello".getBytes();
             FileMetadata existing = new FileMetadata("existing-key", "test.txt", 5, "abc123",
@@ -651,6 +666,11 @@ class FileUploadServiceTest {
                 checksumCalculator, metadataRepository, formatExtractor, storageResolver)
                 .eventPublisher(new FileEventPublisher(List.of(listener)))
                 .build();
+        FileUploadService dedupSvc = FileUploadService.builder(
+                checksumCalculator, metadataRepository, formatExtractor, storageResolver)
+                .eventPublisher(new FileEventPublisher(List.of(listener)))
+                .deduplication(true)
+                .build();
 
         // U1
         @Test
@@ -719,7 +739,7 @@ class FileUploadServiceTest {
             when(metadataRepository.findByChecksum("abc123")).thenReturn(null, concurrent);
             doThrow(new IllegalStateException("unique checksum constraint")).when(metadataRepository).save(any());
 
-            FileMetadata result = svc.upload(fileSource, StorageType.LOCAL, "bucket");
+            FileMetadata result = dedupSvc.upload(fileSource, StorageType.LOCAL, "bucket");
 
             assertSame(concurrent, result);
             verify(fileStorage).delete(any());
@@ -807,6 +827,24 @@ class FileUploadServiceTest {
 
         // U11
         @Test
+        void storageUploadFailure_propagates_withoutUploadFailedEvent() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            FileStorageException storageFailure = new FileStorageException(
+                    FileStorageException.UPLOAD_FAILED, "disk full");
+            when(fileStorage.upload(any())).thenThrow(storageFailure);
+
+            FileStorageException thrown = assertThrows(FileStorageException.class,
+                    () -> svc.upload(fileSource, StorageType.LOCAL, "bucket"));
+
+            assertSame(storageFailure, thrown);
+            // Contract: onUploadFailed is only for failures after content was stored
+            verify(listener, never()).onUploadFailed(any(), any());
+            verify(listener, never()).onUploaded(any());
+            verify(metadataRepository, never()).save(any());
+            verify(fileStorage, never()).delete(any());
+        }
+
+        @Test
         void dedupHit_doesNotFireOnUploadFailed() throws IOException {
             byte[] content = "hello".getBytes();
             FileMetadata existing = new FileMetadata("existing-key", "test.txt", 5, "abc123",
@@ -818,7 +856,7 @@ class FileUploadServiceTest {
             when(checksumCalculator.checksum(any(byte[].class))).thenReturn("abc123");
             when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
 
-            svc.upload(fileSource, StorageType.LOCAL, "bucket");
+            dedupSvc.upload(fileSource, StorageType.LOCAL, "bucket");
 
             verify(listener, never()).onUploadFailed(any(), any());
             verify(listener, never()).onUploaded(any());
@@ -904,7 +942,9 @@ class FileUploadServiceTest {
             when(checksumCalculator.checksum(any(byte[].class))).thenReturn("abc123");
             when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
 
-            FileMetadata result = serviceWithScanner.upload(fileSource, StorageType.LOCAL, "bucket");
+            FileMetadata result = FileUploadService.builder(checksumCalculator, metadataRepository,
+                            formatExtractor, storageResolver).virusScanner(virusScanner).deduplication(true).build()
+                    .upload(fileSource, StorageType.LOCAL, "bucket");
 
             assertEquals(existing, result);
             verify(virusScanner).scan(any(InputStream.class));
@@ -1013,7 +1053,9 @@ class FileUploadServiceTest {
             when(checksumCalculator.checksum(any(byte[].class))).thenReturn("abc123");
             when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
 
-            FileMetadata result = serviceWithQuota.upload(fileSource, StorageType.LOCAL, "bucket");
+            FileMetadata result = FileUploadService.builder(checksumCalculator, metadataRepository,
+                            formatExtractor, storageResolver).quotaChecker(quotaChecker).deduplication(true).build()
+                    .upload(fileSource, StorageType.LOCAL, "bucket");
 
             assertEquals(existing, result);
             verify(quotaChecker, never()).check(any(), any(), any(long.class));
@@ -1061,7 +1103,9 @@ class FileUploadServiceTest {
             when(checksumCalculator.checksum(any(byte[].class))).thenReturn("abc123");
             when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
 
-            serviceWithEvents.upload(fileSource, StorageType.LOCAL, "bucket");
+            FileUploadService.builder(checksumCalculator, metadataRepository, formatExtractor, storageResolver)
+                    .eventPublisher(new FileEventPublisher(List.of(listener))).deduplication(true).build()
+                    .upload(fileSource, StorageType.LOCAL, "bucket");
 
             verify(listener, never()).onUploaded(any());
         }
@@ -1102,6 +1146,110 @@ class FileUploadServiceTest {
     }
 
     // ── Full constructor validation ──────────────────────────────────
+
+    // ── Deduplication: opt-in (since 0.2.4) ─────────────────────────
+
+    @Nested
+    class DeduplicationDefaultOff {
+
+        private final FileMetadata existing = new FileMetadata("existing-key", "someone-else.txt", 5, "abc123",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("private-bucket", "existing-key.txt", StorageType.LOCAL));
+
+        @Test
+        void default_neverLooksUpChecksum_andStoresNewCopy() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
+
+            FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "my-bucket");
+
+            assertNotEquals("existing-key", result.key());
+            assertEquals("test.txt", result.name());
+            assertEquals("abc123", result.checksum());
+            verify(metadataRepository, never()).findByChecksum(any());
+            ArgumentCaptor<FileUploadCommand> command = ArgumentCaptor.forClass(FileUploadCommand.class);
+            verify(fileStorage).upload(command.capture());
+            assertEquals("my-bucket", command.getValue().bucket());
+            verify(metadataRepository).save(any());
+        }
+
+        @Test
+        void default_doesNotLeakOtherUploadersFilenameOrBucket() throws IOException {
+            setupSuccessfulUpload("mine.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
+
+            FileMetadata result = service.upload(fileSource, StorageType.LOCAL, "public-bucket");
+
+            assertEquals("mine.txt", result.name());
+            assertNotEquals(existing.key(), result.key());
+            assertNotEquals(existing.location(), result.location());
+        }
+
+        @Test
+        void explicitFalse_behavesLikeDefault() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
+            FileUploadService svc = FileUploadService.builder(checksumCalculator, metadataRepository,
+                    formatExtractor, storageResolver).deduplication(false).build();
+
+            FileMetadata result = svc.upload(fileSource, StorageType.LOCAL, "bucket");
+
+            assertNotEquals("existing-key", result.key());
+            verify(metadataRepository, never()).findByChecksum(any());
+        }
+
+        @Test
+        void default_saveFailure_doesNotReuseSameChecksumRecord() throws IOException {
+            FileEventListener listener = mock(FileEventListener.class);
+            FileUploadService svc = FileUploadService.builder(checksumCalculator, metadataRepository,
+                    formatExtractor, storageResolver).eventPublisher(new FileEventPublisher(List.of(listener))).build();
+            setupSuccessfulUpload("test.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
+            IllegalStateException failure = new IllegalStateException("unique checksum constraint");
+            doThrow(failure).when(metadataRepository).save(any());
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> svc.upload(fileSource, StorageType.LOCAL, "bucket"));
+
+            assertSame(failure, thrown);
+            verify(metadataRepository, never()).findByChecksum(any());
+            verify(fileStorage).delete(any()); // stored object is rolled back
+            verify(listener).onUploadFailed(any(), any());
+        }
+
+        @Test
+        void default_duplicateContent_stillRunsQuotaCallbackAndEvent() throws IOException {
+            QuotaChecker quotaChecker = mock(QuotaChecker.class);
+            FileEventListener listener = mock(FileEventListener.class);
+            FileUploadService svc = FileUploadService.builder(checksumCalculator, metadataRepository,
+                            formatExtractor, storageResolver)
+                    .quotaChecker(quotaChecker)
+                    .eventPublisher(new FileEventPublisher(List.of(listener)))
+                    .build();
+            setupSuccessfulUpload("test.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(existing);
+            AtomicBoolean callbackRan = new AtomicBoolean();
+
+            svc.upload(fileSource, StorageType.LOCAL, "bucket", meta -> callbackRan.set(true));
+
+
+            verify(quotaChecker).check(any(), any(), anyLong());
+            verify(listener).onUploaded(any());
+            assertTrue(callbackRan.get());
+        }
+
+        @Test
+        void enabled_noExistingRecord_storesNormally() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(null);
+
+            FileMetadata result = dedupService.upload(fileSource, StorageType.LOCAL, "bucket");
+
+            assertEquals("test.txt", result.name());
+            verify(metadataRepository).findByChecksum("abc123");
+            verify(metadataRepository).save(any());
+        }
+    }
 
     @Nested
     class FullBuilderValidation {

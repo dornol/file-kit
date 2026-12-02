@@ -13,6 +13,7 @@ import java.io.InputStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,7 +64,24 @@ class InMemoryFileStorageTest {
                 new FileFormat("text/plain", "txt", "text"),
                 new FileLocation("bucket", "missing.txt", StorageType.MEM));
 
-        assertThrows(FileStorageException.class, () -> storage.load(metadata));
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.load(metadata));
+        assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
+
+    @Test
+    void upload_readFailure_preservesCause() {
+        IOException broken = new IOException("stream broken");
+        InputStream failing = new InputStream() {
+            @Override public int read() throws IOException { throw broken; }
+            @Override public byte[] readAllBytes() throws IOException { throw broken; }
+        };
+        FileUploadCommand command = new FileUploadCommand("k", "f.txt", failing, 1,
+                "text/plain", "txt", "bucket");
+
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.upload(command));
+
+        assertEquals(FileStorageException.UPLOAD_FAILED, ex.getMessageKey());
+        assertSame(broken, ex.getCause());
     }
 
     @Test

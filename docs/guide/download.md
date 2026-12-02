@@ -14,7 +14,7 @@ The core service-level flow. `FileUploadService`, `FileDownloadService`, and `Fi
 2. Validate filename (length ≤ 200, no `..` / `/` / `\`).
 3. Copy content to a temp file while enforcing the actual byte count against `max-upload-size`.
 4. Virus scan if a `VirusScanner` bean is registered — reject if `INFECTED` or `ERROR`.
-5. Compute streaming checksum; if a file with the same checksum exists, return the existing metadata (dedup — **no quota consumed, no `onUploaded` event fired**).
+5. Compute streaming checksum. Only if deduplication is enabled (off by default): if a file with the same checksum exists, return the existing metadata (**no quota consumed, no `onUploaded` event fired**).
 6. Quota check (if `QuotaChecker` configured) — reject with `QUOTA_EXCEEDED`.
 7. Detect file format (MIME, extension).
 8. Delegate to `FileStorage.upload()` with an `InputStream`.
@@ -129,7 +129,12 @@ public ResponseEntity<Resource> stream(
 |---|---|
 | Absent | `200 OK` + `Accept-Ranges: bytes` |
 | Valid range | `206 Partial Content` + `Content-Range` |
-| Invalid range | `416 Range Not Satisfiable` |
+| Invalid range | `416 Range Not Satisfiable` (no body; the passed body is closed) |
+
+Pass the **full** content to `.body(...)`: when the body is a Spring `Resource`,
+`FileResponseBuilder` seeks to the requested range itself. Do not pre-skip the
+stream. This also works with `verify-checksum-on-download=true`
+(`ChecksumVerifyingInputStream.skip` reads through the skipped bytes).
 
 `FileStorage` provides a default `loadRange(metadata, start, end)` that skips to the start offset and wraps the stream in `BoundedInputStream`.
 

@@ -9,10 +9,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "file_metadata")
+// Non-unique: without deduplication (the default) identical uploads get their
+// own rows, and copy/move always create a second row with the same checksum.
+@Table(name = "file_metadata", indexes = @Index(name = "idx_file_metadata_checksum", columnList = "checksum"))
 public class FileMetadataEntity {
 
     @Id
@@ -24,7 +27,7 @@ public class FileMetadataEntity {
     @Column(nullable = false)
     private long size;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String checksum;
 
     @Column(nullable = false)

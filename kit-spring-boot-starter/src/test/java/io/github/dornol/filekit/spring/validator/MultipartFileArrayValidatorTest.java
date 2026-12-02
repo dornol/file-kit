@@ -102,4 +102,12 @@ class MultipartFileArrayValidatorTest {
         return file;
     }
 
+
+    @Test
+    void nullElement_failsAsEmpty_notException() throws IOException {
+        MultipartFile[] files = {mockMultipartFile("a.jpg", new byte[100]), null};
+
+        assertFalse(validator.isValid(files, context));
+        verify(context).buildConstraintViolationWithTemplate("{file-kit.validation.file-empty}");
+    }
 }

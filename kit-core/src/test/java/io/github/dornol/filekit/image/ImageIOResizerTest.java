@@ -84,6 +84,30 @@ class ImageIOResizerTest {
         }
 
         @Test
+        void extremelyWideImage_heightClampedToOnePixel() throws IOException {
+            // 10000x10 into 100x100 → scale 0.01 → height round(0.1) = 0 without clamping
+            byte[] image = createTestImage(10000, 10, "png");
+
+            ResizeResult result = resizer.resize(image, ResizeOption.fit(100, 100));
+
+            assertEquals(100, result.metadata().width());
+            assertEquals(1, result.metadata().height());
+            ImageMetadata verified = metadataExtractor.extract(result.data());
+            assertEquals(100, verified.width());
+            assertEquals(1, verified.height());
+        }
+
+        @Test
+        void extremelyTallImage_widthClampedToOnePixel() throws IOException {
+            byte[] image = createTestImage(10, 10000, "png");
+
+            ResizeResult result = resizer.resize(image, ResizeOption.fit(100, 100));
+
+            assertEquals(1, result.metadata().width());
+            assertEquals(100, result.metadata().height());
+        }
+
+        @Test
         void resultIsValidImage() throws IOException {
             byte[] image = createTestImage(600, 400, "png");
 

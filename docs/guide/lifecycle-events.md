@@ -47,7 +47,7 @@ Register as a Spring bean (or add to `Collection<FileEventListener>` passed to `
 
 - **Fire-and-forget** — listener exceptions are logged and swallowed. A failing listener never breaks the file operation.
 - **Multiple listeners** — all registered `FileEventListener` beans are invoked in order.
-- **Deduplication** — dedup hits do **not** fire `onUploaded`.
+- **Deduplication** (opt-in) — dedup hits do **not** fire `onUploaded`. With deduplication disabled (the default) every upload fires it.
 - **Move vs copy** — `move()` fires only `onMoved`, never `onCopied`.
 - **Upload failure** — `onUploadFailed` fires for both callback and save failures; subscribe here instead of manually catching `CALLBACK_FAILED`.
 - **No listeners** — `FileEventPublisher` is still created (with an empty list); zero overhead.

@@ -4,6 +4,146 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Security
+- Media type validation could be bypassed by renaming a file. When content
+  matched no signature, `DefaultMediaTypeDetector` fell back to the filename,
+  so an executable named `evil.png` (or `evil.pdf`, `evil.jpg`) was detected
+  as `image/png` and passed `@ValidFile`/`@ValidMultipartFile` allow-lists and
+  the extension check. With content supplied, the filename is no longer
+  trusted for formats that carry a signature (PNG, JPEG, GIF, BMP, WebP, PDF,
+  ZIP, OGG, Zstandard, MP4/HEIC/AVIF family): such content is reported as
+  `application/octet-stream`. `TikaMediaTypeDetector` had the same gap for
+  unrecognized content (e.g. random bytes named `x.png`) and now applies the
+  same rule using Tika's magic registry. Signature-less text formats (txt, csv,
+  html, ...) still fall back to the name. Files of signature formats that do
+  not start with their signature (e.g. a PDF with leading junk) are now
+  rejected by the default detector; use Tika for those.
+
+### Changed
+- `BucketNameValidator` (used by `FileLocation` and `FileUploadCommand`)
+  rejects bucket names made only of dots (`.`, `..`, `...`). They matched the
+  character pattern but are path segments, so a filesystem-backed storage
+  could resolve outside its bucket; `LocalFileStorage` already blocked this,
+  custom storages may not have.
+- `FilePartSource` streams `FilePart.content()` itself instead of calling
+  `FilePart.transferTo(Path)`. Custom `FilePart` implementations or mocks must
+  provide `content()`.
+- **Checksum deduplication is now opt-in and disabled by default.** Each
+  upload gets its own key, metadata and stored object, so deleting one upload
+  no longer deletes the file for everyone who uploaded the same content, and
+  an upload no longer returns another uploader's filename and bucket. Enable
+  the previous behaviour with `FileUploadService.Builder#deduplication(true)`
+  or `file-kit.deduplication-enabled: true`. Do not keep a unique constraint on
+  the checksum column with deduplication disabled: identical uploads would be
+  rejected. The example's `checksum` column is no longer unique (fixing its
+  copy/move) and uses `findFirstByChecksum`.
+- `FilenameValidator` no longer rejects consecutive dots inside a name
+  (`report..final.pdf`, `wait....png`): without a separator they cannot form a
+  traversal. Names made only of dots and spaces (`.`, `..`, `...`, `".. "`)
+  are still rejected, as are `/`, `\` and control characters. Applies to
+  upload, rename, `FileMetadata` and the annotation validators.
+- `DefaultMediaTypeDetector` distinguishes ISO base media files by their
+  `ftyp` brand instead of reporting all of them as `video/mp4`: HEIC/HEIF →
+  `image/heic`/`image/heif` (sequences: `-sequence`), AVIF → `image/avif`,
+  M4A/M4B/M4P → `audio/mp4`, M4V → `video/x-m4v`, QuickTime → `video/quicktime`,
+  3GPP → `video/3gpp`/`video/3gpp2`. Allow-lists that accepted these files as
+  `video/mp4` must list the specific type.
+
+### Added
+- `file-kit.temp-directory` property, applied to upload, download, copy/move,
+  `SpringDownloadService` and WebFlux uploads; startup fails if the directory
+  is missing or not writable. `SpringDownloadService.Builder#tempDirectory` and
+  a `ReactiveFileUploadService` constructor taking a temp directory.
+- `FilePartSource.from(FilePart, long, Path)` to choose the temp directory.
+- `FileUploadService.Builder#deduplication(boolean)` and the
+  `file-kit.deduplication-enabled` property (both default `false`).
+- Decompression-bomb protection for image operations: every `ImageIO*`
+  operation (and watermark overlays) reads width × height from the header and
+  rejects images above a pixel limit with the new
+  `FileStorageException.IMAGE_TOO_LARGE` (`file-kit.image.too-large`) before
+  decoding. Default `ImageIOLimits.DEFAULT_MAX_PIXELS` (100 MP); configurable
+  per operation via new constructors or `file-kit.image-max-pixels`.
+
+### Fixed
+- `FileResponseBuilder` no longer streams the whole file in a `416 Range Not
+  Satisfiable` response; the body is dropped and an `InputStreamResource` /
+  `AutoCloseable` body is closed. The range resource now reports its own
+  `contentLength()` and closes the underlying stream if seeking fails.
+- Range responses no longer fail with `UnsupportedOperationException` when
+  download checksum verification is enabled: `ChecksumVerifyingInputStream.skip`
+  now reads (and hashes) the skipped bytes instead of throwing.
+- `FileTransferService` deletes the object already written to the target
+  storage when saving the copied metadata fails (for example because of a
+  unique checksum constraint), instead of leaving an orphan.
+- `ImageIOResizer` FIT mode no longer fails with a zero-pixel side for extreme
+  aspect ratios; each side is clamped to at least 1px.
+- Example `/files/{fileKey}/stream` no longer skips the range start twice.
+- `FileKitMetrics` is now auto-registered with the actuator-provided
+  `MeterRegistry`: `FileKitAutoConfiguration` is ordered after Spring Boot's
+  meter-registry auto-configuration (Boot 3 and Boot 4). Previously it was
+  silently skipped unless the application defined its own `MeterRegistry`.
+- `SignedUrlSigner.verify` no longer throws `DateTimeException` for `exp`
+  values outside `Instant`'s range (e.g. `Long.MAX_VALUE` from a tampered
+  query string); such values now end in the usual signed-URL exceptions.
+- Image decoding failures from readers that throw unchecked exceptions on
+  malformed input are now wrapped in `IMAGE_PROCESSING_FAILED`.
+- `DefaultMediaTypeDetector` no longer reports text that starts with "BM" as
+  `image/bmp`; BMP now also requires zero reserved fields and a known DIB
+  header size.
+- Resize, rotate and watermark keep the colors and transparency of palette
+  (indexed-color) images instead of re-quantizing them to Java's default
+  256-color palette.
+- `ImageIOCropper` rejects regions whose `x + width` / `y + height` overflow
+  `int` with `IllegalArgumentException` instead of an unwrapped
+  `RasterFormatException`.
+- `ZipArchiveMetadataExtractor` wraps the `IllegalArgumentException` thrown
+  for malformed entry names (e.g. invalid UTF-8) in `ARCHIVE_PROCESSING_FAILED`.
+- Copy/move quota checks use the stored object size, as upload does, instead
+  of the plaintext size from metadata (encrypted objects are larger).
+- `LocalFileStorage` reports path-traversal rejections on load, delete and
+  `resolveUri` with `DOWNLOAD_FAILED` / `DELETE_FAILED` instead of
+  `UPLOAD_FAILED`.
+- `InMemoryFileStorage` keeps the cause of upload read failures and reports a
+  missing object as `FILE_NOT_FOUND` (was `DOWNLOAD_FAILED`), like
+  `LocalFileStorage`.
+- `Content-Disposition` `filename*` percent-encodes `*`, which RFC 5987 does
+  not allow unencoded.
+- `ImageDimensionValidator` returns `IMAGE_NOT_READABLE` for malformed
+  headers on which ImageIO readers throw unchecked exceptions (found by
+  fuzzing: `NegativeArraySizeException` for BMP, `IndexOutOfBoundsException`
+  for GIF) instead of letting them escape validation.
+- Array/collection validators (`FileSource[]`, `Collection<FileSource>`,
+  `MultipartFile[]`, `Collection<MultipartFile>`) report a `null` element as
+  `FILE_EMPTY` instead of throwing `NullPointerException`.
+- `MediaTypeValidator` compares the detected type with the allow-list
+  case-insensitively, as it already did for the extension check.
+- Example: the S3 presigner now uses path-style access like the client
+  (presigned URLs for MinIO pointed at `bucket.localhost`); a missing S3
+  object is `FILE_NOT_FOUND` (404) instead of `DOWNLOAD_FAILED` (500); the
+  local storage directory is configurable (`app.local-storage.base-dir`,
+  required in the prod profile) instead of always under the OS temp dir.
+- Example: `TikaFileFormatExtractor` falls back to `bin` for detected types
+  without a registered extension; legacy OLE2 files (`.doc`, `.xls`) failed
+  upload with an `IllegalArgumentException` (500).
+- Example: corrupt image/PDF/archive uploads and detected viruses map to
+  422 instead of 500, scanner failures to 503, unsatisfiable ranges to 416.
+- `ClamAvVirusScanner` no longer blocks forever when clamd stops reading:
+  the read timeout now also bounds each blocked socket write, after which the
+  scan returns `ERROR` ("write timed out").
+- WebFlux `FilePartSource.from(filePart, maxSize)` counts bytes while
+  streaming and stops as soon as the limit is crossed, instead of writing the
+  whole part to disk first; a declared part `Content-Length` above the limit
+  is rejected without reading. The temp file is now also deleted when the
+  subscription is cancelled (client disconnect), including mid-creation.
+
+### Build
+- Starter tests now align the Spring Framework runtime to the Spring Boot BOM,
+  fixing a mixed spring-web 6.x / spring-core 7.x test classpath. The main
+  compile baseline for spring-web/webflux is unchanged.
+- CI now runs the starter tests on Spring Boot 3.5 as well
+  (`-PbootTestVersion=3.5.16`); auto-configuration tests verify the Boot 4-only
+  storage health indicator is skipped on Boot 3.
+
 ## [0.2.3] - 2026-08-13
 
 ### Added

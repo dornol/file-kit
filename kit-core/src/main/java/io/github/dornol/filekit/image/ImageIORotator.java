@@ -15,6 +15,7 @@ import java.io.IOException;
 public class ImageIORotator implements ImageRotator {
 
     private final ImageMetadataExtractor metadataExtractor;
+    private final long maxPixels;
 
     /** Creates a rotator with the default {@link ImageIOMetadataExtractor}. */
     public ImageIORotator() {
@@ -27,13 +28,28 @@ public class ImageIORotator implements ImageRotator {
      * @param metadataExtractor extractor used to read output image metadata
      */
     public ImageIORotator(ImageMetadataExtractor metadataExtractor) {
+        this(metadataExtractor, ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates the operation with a custom decoding limit.
+     *
+     * @param metadataExtractor extractor used to detect the source format
+     * @param maxPixels         maximum width &times; height to decode; larger images are
+     *                          rejected with {@link io.github.dornol.filekit.storage.FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     * @see ImageIOLimits
+     */
+    public ImageIORotator(ImageMetadataExtractor metadataExtractor, long maxPixels) {
         this.metadataExtractor = metadataExtractor;
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
     public RotateResult rotate(byte[] imageBytes, RotateOption option) {
         try {
-            BufferedImage source = ImageIOUtils.readImage(imageBytes);
+            BufferedImage source = ImageIOUtils.readImage(imageBytes, maxPixels);
             String outputFormat = ImageIOUtils.resolveOutputFormat(
                     option.outputFormat(), metadataExtractor, imageBytes);
 
@@ -59,7 +75,7 @@ public class ImageIORotator implements ImageRotator {
         int outW = swap ? srcH : srcW;
         int outH = swap ? srcW : srcH;
 
-        int imageType = source.getType() == 0 ? BufferedImage.TYPE_INT_ARGB : source.getType();
+        int imageType = ImageIOUtils.workingImageType(source);
         BufferedImage result = new BufferedImage(outW, outH, imageType);
         Graphics2D g = result.createGraphics();
         try {

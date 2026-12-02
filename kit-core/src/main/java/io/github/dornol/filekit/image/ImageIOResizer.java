@@ -12,6 +12,7 @@ import java.io.IOException;
 public class ImageIOResizer implements ImageResizer {
 
     private final ImageMetadataExtractor metadataExtractor;
+    private final long maxPixels;
 
     /** Creates a resizer with the default {@link ImageIOMetadataExtractor}. */
     public ImageIOResizer() {
@@ -24,13 +25,28 @@ public class ImageIOResizer implements ImageResizer {
      * @param metadataExtractor extractor used to read output image metadata
      */
     public ImageIOResizer(ImageMetadataExtractor metadataExtractor) {
+        this(metadataExtractor, ImageIOLimits.DEFAULT_MAX_PIXELS);
+    }
+
+    /**
+     * Creates the operation with a custom decoding limit.
+     *
+     * @param metadataExtractor extractor used to detect the source format
+     * @param maxPixels         maximum width &times; height to decode; larger images are
+     *                          rejected with {@link io.github.dornol.filekit.storage.FileStorageException#IMAGE_TOO_LARGE}
+     * @throws IllegalArgumentException if {@code maxPixels} is not positive
+     * @since 0.2.4
+     * @see ImageIOLimits
+     */
+    public ImageIOResizer(ImageMetadataExtractor metadataExtractor, long maxPixels) {
         this.metadataExtractor = metadataExtractor;
+        this.maxPixels = ImageIOLimits.requirePositive(maxPixels);
     }
 
     @Override
     public ResizeResult resize(byte[] imageBytes, ResizeOption option) {
         try {
-            BufferedImage source = ImageIOUtils.readImage(imageBytes);
+            BufferedImage source = ImageIOUtils.readImage(imageBytes, maxPixels);
             String outputFormat = ImageIOUtils.resolveOutputFormat(option.outputFormat(), metadataExtractor, imageBytes);
 
             BufferedImage resized = applyResize(source, option);
@@ -60,8 +76,9 @@ public class ImageIOResizer implements ImageResizer {
 
     private BufferedImage resizeFit(BufferedImage source, int srcW, int srcH, int targetW, int targetH) {
         double scale = Math.min((double) targetW / srcW, (double) targetH / srcH);
-        int newW = (int) Math.round(srcW * scale);
-        int newH = (int) Math.round(srcH * scale);
+        // Extreme aspect ratios can round one side down to 0; keep at least 1px.
+        int newW = Math.max(1, (int) Math.round(srcW * scale));
+        int newH = Math.max(1, (int) Math.round(srcH * scale));
         return drawScaled(source, newW, newH);
     }
 
@@ -82,7 +99,7 @@ public class ImageIOResizer implements ImageResizer {
     }
 
     private BufferedImage drawScaled(BufferedImage source, int width, int height) {
-        int imageType = source.getType() == 0 ? BufferedImage.TYPE_INT_ARGB : source.getType();
+        int imageType = ImageIOUtils.workingImageType(source);
         BufferedImage result = new BufferedImage(width, height, imageType);
         Graphics2D g2d = result.createGraphics();
         try {

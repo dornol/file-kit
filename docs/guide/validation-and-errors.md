@@ -9,7 +9,7 @@ Validation check reference + i18n message keys for both validation and storage e
 | Media type | Detects actual MIME type and compares against allowed set |
 | File empty | Rejects zero-byte files |
 | File size | Rejects files exceeding `maxSize` (bytes) |
-| Filename | Rejects null, blank, too-long (>200 chars), path traversal (`..`, `/`, `\`) |
+| Filename | Rejects null, blank, too-long (>200 chars), separators (`/`, `\`), dot/space-only names (`.`, `..`, `...`), control characters. Dots inside a name (`a..b.txt`) are allowed. |
 | Extension | Verifies the file extension matches the detected content type |
 | Image dimensions | Validates width/height against `minWidth`/`maxWidth`/`minHeight`/`maxHeight` (only when set) |
 
@@ -50,6 +50,7 @@ file-kit.storage.virus-scan-error=Virus scan failed
 file-kit.storage.presigned-url-failed=Pre-signed URL generation failed
 file-kit.storage.range-not-satisfiable=Invalid byte range requested
 file-kit.image.processing-failed=Image processing failed
+file-kit.image.too-large=Image dimensions exceed the maximum allowed
 file-kit.pdf.processing-failed=PDF processing failed
 file-kit.archive.processing-failed=Archive processing failed
 file-kit.storage.copy-failed=File copy failed
@@ -81,7 +82,7 @@ The starter auto-registers a `MediaTypeDetector` with this priority:
 
 For production, Apache Tika is recommended for accurate detection.
 
-`DefaultMediaTypeDetector` runs a magic-byte sniff **before** the JDK probes. Covers: PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, MP4, OGG, Zstandard. No extra dependencies.
+`DefaultMediaTypeDetector` runs a magic-byte sniff **before** the JDK probes. Covers: PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP (structurally checked, so text starting with "BM" is not BMP), WebP, OGG, Zstandard, and ISO base media by `ftyp` brand: MP4 (`video/mp4`), HEIC/HEIF (`image/heic`, `image/heif`), AVIF (`image/avif`), M4A (`audio/mp4`), M4V (`video/x-m4v`), QuickTime (`video/quicktime`), 3GPP (`video/3gpp`). No extra dependencies. When content is supplied, the filename never vouches for a format that has a signature: an executable named `x.png` is `application/octet-stream`, not `image/png` (since 0.2.4). Text formats without a signature (txt, csv, html) still fall back to the filename.
 
 ## Related
 

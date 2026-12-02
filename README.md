@@ -1,6 +1,6 @@
 # file-kit
 
-A lightweight Java library for file validation, upload, download, and deletion. Validates uploaded files by media type, file size, filename safety, and extension-content consistency. Provides a pluggable storage abstraction for uploading and downloading files with checksum-based deduplication.
+A lightweight Java library for file validation, upload, download, and deletion. Validates uploaded files by media type, file size, filename safety, and extension-content consistency. Provides a pluggable storage abstraction for uploading and downloading files, with optional checksum-based deduplication.
 
 **Deep-dive documentation:** [docs/guide/](docs/guide/README.md), including the
 [production operations checklist](docs/guide/production-operations.md). AI
@@ -33,7 +33,7 @@ Fifteen focused PDCA cycles that close every outstanding item from the internal 
       .subscribeOn(Schedulers.boundedElastic());
   ```
 - **`ChecksumAlgorithm` enum** — `MessageDigestChecksumCalculator(ChecksumAlgorithm.MD5 | SHA_1 | SHA_256 | SHA_384 | SHA_512)`. `Sha256ChecksumCalculator` retained as a no-arg convenience subclass.
-- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, MP4, OGG, Zstandard.
+- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, OGG, Zstandard, and MP4 / HEIC / HEIF / AVIF / M4A / MOV / 3GPP (by `ftyp` brand).
 - **`SignedUrlSigner`** (new `url/` package) — HMAC-SHA256 helper for time-limited local-storage download URLs. Constant-time comparison via `MessageDigest.isEqual`. Authorization remains the app's job.
 - **Image rotate / crop** — `ImageRotator` (90°/180°/270° via `RotateAngle` enum) and `ImageCropper` (pixel region with boundary validation).
 - **Batch failure aggregation** — `BatchUploadResult.failureReasons()` / `BatchTransferResult.failureReasons()` / `BatchDeleteResult.failureReasons()` return `Map<String, Integer>` of reason → count.
@@ -120,6 +120,9 @@ file-kit:
   max-upload-size: 10485760              # 10MB, 0 = unlimited (default)
   verify-checksum-on-download: false     # verify integrity on download (default: false)
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
+  image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
+  deduplication-enabled: false           # reuse existing files with the same checksum (default: false — see "Checksum deduplication")
+  temp-directory: /var/lib/app/file-kit-tmp  # temp files for upload/encryption/decryption/copy/WebFlux parts (default: system temp; must exist)
   encryption-required: false             # fail startup without a custom FileEncryptor
   metrics-include-bucket: false          # include bucket in metric tags (default: false)
 ```
@@ -217,7 +220,8 @@ If you provide custom SPIs, keep their `InputStream` methods streaming as well. 
 
 The upload service validates filenames **before** reading file content:
 - Maximum length: 200 characters
-- Rejected patterns: `..` (path traversal), `/` and `\` (directory separator)
+- Rejected patterns: `/` and `\` (directory separator), names made only of dots/spaces (`.`, `..`, `...`), control characters
+- Consecutive dots inside a name (`report..final.pdf`) are allowed since 0.2.4
 - Null filenames are allowed — a generated name (`{key}.{extension}`) is used
 
 These checks are also performed by `@ValidFile` / `@ValidMultipartFile` annotation validators. Shared logic lives in `FilenameValidator`.
@@ -244,9 +248,15 @@ FileUploadService.builder(checksumCalculator, metadataRepository,
         .build();
 ```
 
-### Checksum deduplication and concurrency (TOCTOU)
+### Checksum deduplication (opt-in)
 
-The checksum-based deduplication (`findByChecksum` → `save`) is not atomic. Under concurrent uploads of the same file, duplicate entries may be stored. If strict uniqueness is required, enforce a unique constraint on the checksum column in your `FileMetadataRepository` implementation.
+Deduplication is **disabled by default** since 0.2.4: every upload gets its own key, metadata and stored object, so deleting one upload never affects another. Enable it with `FileUploadService.builder(...).deduplication(true)` or `file-kit.deduplication-enabled: true` only if all uploaders may share content. With it enabled, an upload whose checksum matches an existing record returns **that record**:
+
+- All uploaders of the same content share one key — `delete(key)` by any of them removes the file for everyone.
+- The returned metadata carries the first uploader's filename, bucket and storage type, and reveals that the content was uploaded before. Do not enable it across users or tenants that must not see each other's files.
+- The callback, `onUploaded` event and quota check are skipped for duplicates.
+
+The lookup (`findByChecksum` → `save`) is not atomic, so concurrent uploads of the same content may both be stored. A unique constraint on the checksum column prevents this (the service then returns the concurrent record), but `FileTransferService.copy`/`move` create a second record with the same checksum and fail under such a constraint. Never add the constraint with deduplication disabled: identical uploads would be rejected.
 
 ### Download authorization
 
@@ -266,7 +276,7 @@ All internal streams and temporary files are properly closed/deleted on both suc
 - Upload temp files are cleaned up in a `finally` block, even if callbacks or storage operations fail
 - Decryption temp files are deleted if decryption fails (not just on stream close)
 - `DeleteOnCloseInputStream` cleans up the temp file even if opening the stream fails in the constructor
-- WebFlux `FilePartSource` cleans up temp files on `transferTo()` or `Files.size()` failure via `onErrorResume`
+- WebFlux `FilePartSource` enforces `maxSize` while streaming and deletes its temp file on failure or cancellation
 - Range request streams are closed if byte seeking fails
 - Validation streams are closed after media type detection
 
@@ -279,7 +289,7 @@ All internal streams and temporary files are properly closed/deleted on both suc
 
 - Java 17+
 - Jakarta Validation 3.x (for annotation-based validation)
-- Spring Boot 3+ / 4+ (for the starter module)
+- Spring Boot 3.x / 4.x (for the starter module; CI runs the starter tests on both). The storage health indicator requires Spring Boot 4.
 - Apache PDFBox 3.x (optional, for PDF metadata extraction)
 
 ## License

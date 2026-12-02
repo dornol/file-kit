@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LocalFileStorageTest {
 
@@ -325,4 +328,51 @@ class LocalFileStorageTest {
         storage.delete(metadata);
     }
 
+
+    // ── Error keys match the operation ──────────────────────────────
+
+    /**
+     * FileLocation rejects ".." in both bucket and object key, so an escaping
+     * location cannot be built normally. The storage still checks resolved
+     * paths as defense in depth (e.g. metadata from a custom repository built
+     * around validation); a mock stands in for such a location.
+     */
+    private static FileMetadata escaping() {
+        FileLocation location = mock(FileLocation.class);
+        when(location.bucket()).thenReturn("..");
+        when(location.objectKey()).thenReturn("escape.txt");
+        doReturn(StorageType.LOCAL).when(location).storageType();
+        return new FileMetadata("k", "f.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"), location);
+    }
+
+    @Test
+    void load_pathTraversal_usesDownloadFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.load(escaping()));
+        assertEquals(FileStorageException.DOWNLOAD_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void delete_pathTraversal_usesDeleteFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.delete(escaping()));
+        assertEquals(FileStorageException.DELETE_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void resolveUri_pathTraversal_usesDownloadFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.resolveUri(escaping()));
+        assertEquals(FileStorageException.DOWNLOAD_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void delete_pathTraversal_doesNotTouchFileOutsideBase() throws IOException {
+        Path outside = tempDir.getParent().resolve("escape.txt");
+        Files.writeString(outside, "keep");
+        try {
+            assertThrows(FileStorageException.class, () -> storage.delete(escaping()));
+            assertTrue(Files.exists(outside));
+        } finally {
+            Files.deleteIfExists(outside);
+        }
+    }
 }

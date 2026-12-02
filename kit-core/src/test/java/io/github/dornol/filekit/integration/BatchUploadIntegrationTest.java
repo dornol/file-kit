@@ -32,6 +32,7 @@ class BatchUploadIntegrationTest {
     private InMemoryFileStorage memoryStorage;
     private InMemoryMetadataRepository metadataRepository;
     private FileUploadService uploadService;
+    private FileUploadService dedupUploadService;
     private FileDownloadService downloadService;
 
     @BeforeEach
@@ -42,6 +43,8 @@ class BatchUploadIntegrationTest {
 
         uploadService = FileUploadService.builder(new Sha256ChecksumCalculator(), metadataRepository,
                 is -> new FileFormat("text/plain", "txt", "text"), resolver).build();
+        dedupUploadService = FileUploadService.builder(new Sha256ChecksumCalculator(), metadataRepository,
+                is -> new FileFormat("text/plain", "txt", "text"), resolver).deduplication(true).build();
         downloadService = FileDownloadService.builder(metadataRepository, resolver).build();
     }
 
@@ -157,10 +160,26 @@ class BatchUploadIntegrationTest {
     }
 
     @Test
-    void uploadAll_dedup() {
+    void uploadAll_sameContent_default_storesEach() {
         byte[] content = "same content".getBytes();
 
         BatchUploadResult result = uploadService.uploadAll(
+                List.of(
+                        new TestFileSource("first.txt", content),
+                        new TestFileSource("second.txt", content)
+                ),
+                StorageType.MEMORY, "bucket");
+
+        assertTrue(result.allSucceeded());
+        assertNotEquals(result.succeeded().get(0).key(), result.succeeded().get(1).key());
+        assertEquals(2, memoryStorage.size());
+    }
+
+    @Test
+    void uploadAll_dedupEnabled() {
+        byte[] content = "same content".getBytes();
+
+        BatchUploadResult result = dedupUploadService.uploadAll(
                 List.of(
                         new TestFileSource("first.txt", content),
                         new TestFileSource("second.txt", content)

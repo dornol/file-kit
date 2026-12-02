@@ -6,6 +6,7 @@ import java.util.Optional;
 
 public interface JpaFileMetadataRepository extends JpaRepository<FileMetadataEntity, String> {
 
-    Optional<FileMetadataEntity> findByChecksum(String checksum);
+    /** First match only: several rows may share a checksum (copies, non-dedup uploads). */
+    Optional<FileMetadataEntity> findFirstByChecksum(String checksum);
 
 }

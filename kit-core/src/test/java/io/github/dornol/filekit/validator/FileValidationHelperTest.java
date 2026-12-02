@@ -148,8 +148,14 @@ class FileValidationHelperTest {
         }
 
         @Test
-        void rejectsDoubleDotInMiddle() {
-            assertFalse(helper.isValidFilename(new TestFileSource("foo..bar", new byte[1])));
+        void acceptsDoubleDotInMiddle() {
+            // No separator → no traversal; such names are legitimate (since 0.2.4).
+            assertTrue(helper.isValidFilename(new TestFileSource("foo..bar", new byte[1])));
+        }
+
+        @Test
+        void rejectsDotsOnlyName() {
+            assertFalse(helper.isValidFilename(new TestFileSource("...", new byte[1])));
         }
 
         @Test

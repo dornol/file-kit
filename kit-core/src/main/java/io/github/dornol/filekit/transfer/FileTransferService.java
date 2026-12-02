@@ -107,6 +107,14 @@ public class FileTransferService extends AbstractFileOperationService {
      * <p>Creates a new file with a new UUID key while preserving the original
      * filename, checksum, and format.</p>
      *
+     * <p>The copy is saved as a <em>second</em> metadata record with the same
+     * checksum as the source. A unique constraint on the checksum column
+     * (an option only with upload deduplication enabled) therefore makes copy
+     * (and {@link #move}) fail; scope such a constraint so that copies are
+     * allowed if you use this service. If metadata persistence fails for any reason,
+     * the object already written to the target storage is deleted best-effort
+     * and the repository's exception is propagated.</p>
+     *
      * @param fileKey           key of the source file
      * @param targetStorageType target storage backend
      * @param targetBucket      target bucket name
@@ -233,10 +241,6 @@ public class FileTransferService extends AbstractFileOperationService {
     }
 
     private FileMetadata doCopy(FileMetadata source, Enum<?> targetStorageType, String targetBucket) {
-        if (quotaChecker != null) {
-            quotaChecker.check(targetStorageType, targetBucket, source.size());
-        }
-
         FileStorage sourceStorage = resolveStorage(source);
         FileStorage targetStorage = storageResolver.resolve(targetStorageType);
 
@@ -249,6 +253,12 @@ public class FileTransferService extends AbstractFileOperationService {
                 Files.copy(content, tempFile.path(), StandardCopyOption.REPLACE_EXISTING);
             }
             long actualSize = Files.size(tempFile.path());
+
+            // Quota uses the stored size, as upload does: with encryption the
+            // stored object is larger than the plaintext size in metadata.
+            if (quotaChecker != null) {
+                quotaChecker.check(targetStorageType, targetBucket, actualSize);
+            }
 
             try (InputStream buffered = Files.newInputStream(tempFile.path())) {
                 FileUploadCommand command = new FileUploadCommand(
@@ -267,13 +277,32 @@ public class FileTransferService extends AbstractFileOperationService {
                         source.format(), newLocation
                 );
 
-                return metadataRepository.save(copied);
+                try {
+                    return metadataRepository.save(copied);
+                } catch (RuntimeException saveFailure) {
+                    // The object is already in the target storage; without
+                    // metadata nobody can reach it, so remove it.
+                    cleanupTargetBestEffort(targetStorage, copied, saveFailure);
+                    throw saveFailure;
+                }
             }
         } catch (FileStorageException e) {
             throw e;
         } catch (Exception e) {
             throw new FileStorageException(FileStorageException.COPY_FAILED,
                     "Failed to copy file: " + source.key(), e);
+        }
+    }
+
+    private static void cleanupTargetBestEffort(FileStorage targetStorage,
+                                                FileMetadata copied,
+                                                Throwable primary) {
+        try {
+            targetStorage.delete(copied);
+        } catch (RuntimeException cleanupEx) {
+            log.warn("Target storage cleanup failed after metadata save failure for key={}: {}",
+                    copied.key(), cleanupEx.getMessage());
+            primary.addSuppressed(cleanupEx);
         }
     }
 }

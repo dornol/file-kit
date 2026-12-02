@@ -55,7 +55,8 @@ public final class MediaTypeValidator {
 
         boolean typeValid = false;
         for (SafeMediaType type : allowed) {
-            if (detected.equals(type.getMediaType())) {
+            // MIME types are case-insensitive (RFC 2045); the extension check below already is
+            if (detected.equalsIgnoreCase(type.getMediaType())) {
                 typeValid = true;
                 break;
             }

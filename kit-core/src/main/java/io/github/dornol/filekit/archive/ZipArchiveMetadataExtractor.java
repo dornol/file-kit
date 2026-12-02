@@ -101,6 +101,11 @@ public class ZipArchiveMetadataExtractor implements ArchiveMetadataExtractor {
         } catch (IOException e) {
             throw new FileStorageException(FileStorageException.ARCHIVE_PROCESSING_FAILED,
                     "Failed to process ZIP archive", e);
+        } catch (IllegalArgumentException e) {
+            // ZipInputStream throws IllegalArgumentException for entry names that
+            // are not valid in the archive's charset (e.g. malformed UTF-8).
+            throw new FileStorageException(FileStorageException.ARCHIVE_PROCESSING_FAILED,
+                    "Malformed ZIP archive", e);
         }
     }
 }

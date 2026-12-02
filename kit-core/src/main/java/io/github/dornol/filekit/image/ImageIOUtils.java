@@ -6,7 +6,9 @@ import org.jspecify.annotations.Nullable;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -25,25 +27,89 @@ final class ImageIOUtils {
     private ImageIOUtils() {}
 
     /**
-     * Reads image bytes into a {@link BufferedImage}, throwing a consistent exception on failure.
+     * Reads image bytes into a {@link BufferedImage}, refusing images whose
+     * header declares more than {@code maxPixels} pixels <em>before</em>
+     * decoding them (decompression-bomb protection).
      *
      * @param imageBytes raw image bytes
+     * @param maxPixels  maximum allowed width &times; height
      * @return decoded image, never {@code null}
-     * @throws FileStorageException if the image cannot be read
+     * @throws FileStorageException {@link FileStorageException#IMAGE_TOO_LARGE} if the
+     *                              image exceeds the limit, otherwise
+     *                              {@link FileStorageException#IMAGE_PROCESSING_FAILED}
+     *                              if it cannot be read
      */
-    static BufferedImage readImage(byte[] imageBytes) {
-        try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(imageBytes));
-            if (image == null) {
+    static BufferedImage readImage(byte[] imageBytes, long maxPixels) {
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(imageBytes))) {
+            if (iis == null) {
                 throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
                         "Unable to read image");
             }
-            return image;
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) {
+                throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
+                        "Unable to read image");
+            }
+            ImageReader reader = readers.next();
+            try {
+                // Same reader setup as ImageIO.read(...), but with a size check in between.
+                reader.setInput(iis, true, true);
+                checkPixelLimit(reader.getWidth(0), reader.getHeight(0), maxPixels);
+                BufferedImage image = reader.read(0, reader.getDefaultReadParam());
+                if (image == null) {
+                    throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
+                            "Unable to read image");
+                }
+                return image;
+            } finally {
+                reader.dispose();
+            }
         } catch (FileStorageException e) {
             throw e;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // RuntimeException: some readers throw e.g. IllegalArgumentException
+            // or IndexOutOfBoundsException on malformed input.
             throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
                     "Failed to read image", e);
+        }
+    }
+
+    /**
+     * Chooses the type of a new image that an operation draws {@code source} into.
+     *
+     * <p>Direct-color types are kept. Palette-based types
+     * ({@code TYPE_BYTE_INDEXED}, {@code TYPE_BYTE_BINARY}) and custom types are
+     * mapped to {@code TYPE_INT_ARGB} (if the source has alpha) or
+     * {@code TYPE_INT_RGB}: creating a new {@code TYPE_BYTE_INDEXED} image would
+     * use Java's fixed default palette instead of the source's, shifting colors
+     * and dropping transparency. Writers re-palettize as needed (e.g. GIF).</p>
+     */
+    static int workingImageType(BufferedImage source) {
+        int type = source.getType();
+        return switch (type) {
+            case BufferedImage.TYPE_BYTE_INDEXED,
+                 BufferedImage.TYPE_BYTE_BINARY,
+                 BufferedImage.TYPE_CUSTOM -> source.getColorModel().hasAlpha()
+                    ? BufferedImage.TYPE_INT_ARGB
+                    : BufferedImage.TYPE_INT_RGB;
+            default -> type;
+        };
+    }
+
+    /**
+     * Throws {@link FileStorageException#IMAGE_TOO_LARGE} if {@code width * height}
+     * exceeds {@code maxPixels} (computed in {@code long}, no overflow).
+     */
+    static void checkPixelLimit(int width, int height, long maxPixels) {
+        if (width <= 0 || height <= 0) {
+            throw new FileStorageException(FileStorageException.IMAGE_PROCESSING_FAILED,
+                    "Invalid image dimensions: " + width + "x" + height);
+        }
+        long pixels = (long) width * height;
+        if (pixels > maxPixels) {
+            throw new FileStorageException(FileStorageException.IMAGE_TOO_LARGE,
+                    "Image dimensions " + width + "x" + height + " (" + pixels
+                            + " pixels) exceed the limit of " + maxPixels + " pixels");
         }
     }
 

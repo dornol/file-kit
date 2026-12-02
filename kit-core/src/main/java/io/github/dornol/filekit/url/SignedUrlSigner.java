@@ -115,6 +115,10 @@ public final class SignedUrlSigner {
     /**
      * Verifies the signature against the given fileKey and expiration.
      *
+     * <p>Any {@code long} value of {@code exp} is accepted; values outside the
+     * {@link Instant} range never raise {@link java.time.DateTimeException}
+     * (a far-future value is simply checked against the signature).</p>
+     *
      * @throws SignedUrlExpiredException           if {@code exp} is before the signer's current time
      * @throws SignedUrlInvalidSignatureException  if {@code sigBase64} does not match the expected HMAC
      *                                             (or is malformed Base64)
@@ -122,9 +126,14 @@ public final class SignedUrlSigner {
     public void verify(String fileKey, long exp, String sigBase64) {
         validateFileKey(fileKey);
         Objects.requireNonNull(sigBase64, "sigBase64");
-        Instant expInstant = Instant.ofEpochSecond(exp);
-        if (expInstant.isBefore(clock.instant())) {
-            throw new SignedUrlExpiredException("signed URL expired at " + expInstant);
+        // Compare raw epoch seconds: exp is caller-supplied (usually straight from
+        // a query string) and may lie outside Instant's range, where
+        // Instant.ofEpochSecond would throw DateTimeException instead of a
+        // signed-URL exception. Semantics match "Instant.ofEpochSecond(exp) < now".
+        Instant now = clock.instant();
+        long nowSeconds = now.getEpochSecond();
+        if (exp < nowSeconds || (exp == nowSeconds && now.getNano() > 0)) {
+            throw new SignedUrlExpiredException("signed URL expired at " + describeEpochSeconds(exp));
         }
         byte[] expected = hmac(fileKey + "|" + exp);
         byte[] actual;
@@ -136,6 +145,13 @@ public final class SignedUrlSigner {
         if (!MessageDigest.isEqual(expected, actual)) {
             throw new SignedUrlInvalidSignatureException("signature mismatch");
         }
+    }
+
+    private static String describeEpochSeconds(long epochSeconds) {
+        if (epochSeconds < Instant.MIN.getEpochSecond()) {
+            return "epochSecond=" + epochSeconds;
+        }
+        return Instant.ofEpochSecond(epochSeconds).toString();
     }
 
     private byte[] hmac(String payload) {

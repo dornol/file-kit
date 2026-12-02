@@ -103,4 +103,18 @@ class FileSourceArrayValidatorTest {
         assertFalse(validator.isValidationNotRequired(files));
     }
 
+
+    @Test
+    void nullElement_failsAsEmpty_notException() {
+        FileSource[] files = {new TestFileSource("a.jpg", new byte[100]), null};
+
+        assertFalse(validator.isValid(files, context));
+        verify(context).buildConstraintViolationWithTemplate("{file-kit.validation.file-empty}");
+    }
+
+    @Test
+    void onlyNullElement_failsAsEmpty() {
+        assertFalse(validator.isValid(new FileSource[]{null}, context));
+        verify(context).buildConstraintViolationWithTemplate("{file-kit.validation.file-empty}");
+    }
 }

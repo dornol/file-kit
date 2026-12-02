@@ -5,6 +5,8 @@ import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Matches the leading bytes of a file against a small table of common-format
@@ -20,8 +22,14 @@ import java.util.List;
  */
 final class MagicByteMatcher {
 
-    /** Maximum bytes needed by the largest signature in the table (WebP at offset 12). */
-    static final int MAX_HEADER_BYTES = 16;
+    /**
+     * Number of leading bytes callers should supply. The structural checks need
+     * up to 18 bytes (BMP DIB header size); 32 leaves room for future signatures.
+     */
+    static final int MAX_HEADER_BYTES = 32;
+
+    /** Known BMP DIB header sizes (BITMAPCOREHEADER .. BITMAPV5HEADER, incl. OS/2 variants). */
+    private static final Set<Integer> BMP_DIB_HEADER_SIZES = Set.of(12, 16, 40, 52, 56, 64, 108, 124);
 
     private record Signature(int offset, byte[] bytes, String mimeType) {
         boolean matches(byte[] header, int headerLen) {
@@ -41,17 +49,31 @@ final class MagicByteMatcher {
             new Signature(0, "%PDF".getBytes(StandardCharsets.US_ASCII), "application/pdf"),
             // ZIP (covers JAR, DOCX, XLSX, PPTX, APK before deeper inspection)
             new Signature(0, new byte[]{'P', 'K', 0x03, 0x04}, "application/zip"),
-            // BMP: 42 4D
-            new Signature(0, new byte[]{'B', 'M'}, "image/bmp"),
-            // MP4/MOV: offset 4-7 = "ftyp"
-            new Signature(4, "ftyp".getBytes(StandardCharsets.US_ASCII), "video/mp4"),
             // OGG: "OggS"
             new Signature(0, "OggS".getBytes(StandardCharsets.US_ASCII), "audio/ogg"),
             // Zstandard: 28 B5 2F FD
             new Signature(0, new byte[]{0x28, (byte) 0xB5, 0x2F, (byte) 0xFD}, "application/zstd")
     );
 
+    /**
+     * Every type {@link #match} can report. Content of these formats always
+     * starts with its signature, so a filename claiming one of them is not
+     * evidence when the content lacks it.
+     */
+    private static final Set<String> SIGNATURE_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/gif", "application/pdf", "application/zip",
+            "audio/ogg", "application/zstd", "image/webp", "image/bmp",
+            "image/heic", "image/heic-sequence", "image/heif", "image/heif-sequence", "image/avif",
+            "audio/mp4", "video/x-m4v", "video/quicktime", "video/3gpp", "video/3gpp2", "video/mp4");
+
     private MagicByteMatcher() {}
+
+    /**
+     * Whether {@code mimeType} is a format this matcher recognizes by signature.
+     */
+    static boolean hasSignature(String mimeType) {
+        return SIGNATURE_TYPES.contains(mimeType.toLowerCase(Locale.ROOT));
+    }
 
     /**
      * Attempts to identify the media type from the first {@code headerLen}
@@ -73,6 +95,62 @@ final class MagicByteMatcher {
                 return sig.mimeType();
             }
         }
-        return null;
+        if (isBmp(header, headerLen)) {
+            return "image/bmp";
+        }
+        return matchIsoBaseMedia(header, headerLen);
+    }
+
+    /**
+     * BMP needs more than its 2-byte "BM" magic, which any text starting with
+     * "BM" would match: the reserved fields (bytes 6-9) must be zero and the
+     * DIB header size (little-endian int at byte 14) must be a known value.
+     */
+    private static boolean isBmp(byte[] header, int headerLen) {
+        if (headerLen < 18 || header[0] != 'B' || header[1] != 'M') {
+            return false;
+        }
+        for (int i = 6; i < 10; i++) {
+            if (header[i] != 0) {
+                return false;
+            }
+        }
+        int dibHeaderSize = (header[14] & 0xFF)
+                | (header[15] & 0xFF) << 8
+                | (header[16] & 0xFF) << 16
+                | (header[17] & 0xFF) << 24;
+        return BMP_DIB_HEADER_SIZES.contains(dibHeaderSize);
+    }
+
+    /**
+     * ISO base media files ({@code ftyp} box at offset 4) cover MP4 but also
+     * HEIC/HEIF/AVIF images, M4A audio, QuickTime and 3GPP. The major brand
+     * (bytes 8-11) tells them apart; unknown brands fall back to
+     * {@code video/mp4}. MIME names follow Apache Tika.
+     */
+    private static @Nullable String matchIsoBaseMedia(byte[] header, int headerLen) {
+        if (headerLen < 12 || header[4] != 'f' || header[5] != 't' || header[6] != 'y' || header[7] != 'p') {
+            return null;
+        }
+        String brand = new String(header, 8, 4, StandardCharsets.ISO_8859_1);
+        return switch (brand) {
+            case "heic", "heix", "heim", "heis" -> "image/heic";
+            case "hevc", "hevx", "hevm", "hevs" -> "image/heic-sequence";
+            case "mif1" -> "image/heif";
+            case "msf1" -> "image/heif-sequence";
+            case "avif", "avis" -> "image/avif";
+            case "M4A ", "M4B ", "M4P " -> "audio/mp4";
+            case "M4V ", "M4VH", "M4VP" -> "video/x-m4v";
+            case "qt  " -> "video/quicktime";
+            default -> {
+                if (brand.startsWith("3gp")) {
+                    yield "video/3gpp";
+                }
+                if (brand.startsWith("3g2")) {
+                    yield "video/3gpp2";
+                }
+                yield "video/mp4";
+            }
+        };
     }
 }

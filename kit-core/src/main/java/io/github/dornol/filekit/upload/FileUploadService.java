@@ -39,20 +39,25 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Orchestrates the file upload flow: checksum deduplication, format detection,
- * storage delegation, and metadata persistence.
+ * Orchestrates the file upload flow: format detection, optional checksum
+ * deduplication, storage delegation, and metadata persistence.
  *
  * <p>File content is buffered to a temporary file on disk so that arbitrarily
  * large uploads can be processed without loading the entire content into memory.</p>
  *
- * <p><strong>Thread safety / TOCTOU note:</strong> The checksum-based deduplication
- * ({@code findByChecksum → save}) is not atomic. Under concurrent uploads of the
- * same file, both threads may pass the dedup check and store the file twice.
- * To prevent this, add a <strong>unique constraint on the checksum column</strong>
- * in your {@link FileMetadataRepository} implementation and handle the
- * constraint violation (e.g. catch the exception and return the existing entry).
- * Without this, duplicate storage consumption and metadata bloat may occur
- * under high concurrency.</p>
+ * <p><strong>Deduplication is disabled by default</strong> (since 0.2.4). Every
+ * upload then gets its own key, metadata record and stored object, so deleting
+ * one upload never affects another. Enable it with
+ * {@link Builder#deduplication(boolean)} only if all uploads may share content;
+ * see that method for the consequences.</p>
+ *
+ * <p><strong>Thread safety / TOCTOU note (deduplication enabled):</strong> the
+ * checksum lookup and metadata save ({@code findByChecksum → save}) are not
+ * atomic, so concurrent uploads of the same content may both be stored. A
+ * unique constraint on the checksum column prevents this; when the save then
+ * fails, the service re-reads the existing entry and returns it. Do not add
+ * that constraint while deduplication is disabled: identical uploads would be
+ * rejected.</p>
  *
  * @see FileStorage
  * @see FileMetadataRepository
@@ -75,6 +80,7 @@ public class FileUploadService {
     private final FileEventPublisher eventPublisher;
     private final int formatHeaderBufferSize;
     private final @Nullable Path tempDirectory;
+    private final boolean deduplication;
 
     /**
      * Creates a builder with the four required dependencies.
@@ -104,6 +110,7 @@ public class FileUploadService {
         this.eventPublisher = Objects.requireNonNull(b.eventPublisher, "eventPublisher");
         this.formatHeaderBufferSize = b.formatHeaderBufferSize;
         this.tempDirectory = b.tempDirectory;
+        this.deduplication = b.deduplication;
     }
 
     public static final class Builder {
@@ -120,6 +127,7 @@ public class FileUploadService {
         private FileEventPublisher eventPublisher = new FileEventPublisher(List.of());
         private int formatHeaderBufferSize = MagicByteBuffer.DEFAULT_SIZE;
         private @Nullable Path tempDirectory;
+        private boolean deduplication = false;
 
         private Builder(ChecksumCalculator checksumCalculator,
                         FileMetadataRepository metadataRepository,
@@ -196,21 +204,50 @@ public class FileUploadService {
             return this;
         }
 
+        /**
+         * Enables checksum-based deduplication (default: {@code false}).
+         *
+         * <p>When enabled, an upload whose content checksum matches an existing
+         * record returns <b>that existing metadata</b> instead of storing a new
+         * copy. Consequences you must accept:</p>
+         * <ul>
+         *   <li><b>Shared key:</b> all uploaders of the same content get the
+         *       same key. {@link io.github.dornol.filekit.delete.FileDeleteService#delete(String)}
+         *       by any of them removes the file for everyone.</li>
+         *   <li><b>Information disclosure:</b> the returned metadata carries the
+         *       first uploader's original filename, bucket and storage type, and
+         *       reveals that this content was uploaded before. Do not enable it
+         *       across users or tenants that must not see each other's files.</li>
+         *   <li>The requested storage type and bucket are ignored for duplicates;
+         *       the callback and {@code onUploaded} event do not run for them.</li>
+         *   <li>{@link io.github.dornol.filekit.transfer.FileTransferService#copy}
+         *       creates a second record with the same checksum; a unique checksum
+         *       constraint makes copy/move fail.</li>
+         * </ul>
+         *
+         * @param deduplication {@code true} to reuse existing files with the same checksum
+         * @since 0.2.4
+         */
+        public Builder deduplication(boolean deduplication) {
+            this.deduplication = deduplication;
+            return this;
+        }
+
         public FileUploadService build() {
             return new FileUploadService(this);
         }
     }
 
     /**
-     * Uploads a file: dedup check, format detection, storage, metadata save.
+     * Uploads a file: format detection, storage, metadata save.
      *
-     * <p><strong>Deduplication:</strong> If a file with the same checksum already exists,
-     * the existing metadata is returned immediately without storing a new copy.
-     * In this case, the {@code callback} (if provided) is <em>not</em> executed,
-     * no upload event is fired, and the {@code storageType}/{@code bucket} parameters
-     * are ignored (the original file's location is preserved).
-     * If you need per-upload side effects regardless of deduplication,
-     * check the returned metadata's key against your expected new key.</p>
+     * <p><strong>Deduplication</strong> (only if enabled via
+     * {@link Builder#deduplication(boolean)}): if a file with the same checksum
+     * already exists, the existing metadata is returned immediately without
+     * storing a new copy. In this case, the {@code callback} (if provided) is
+     * <em>not</em> executed, no upload event is fired, and the
+     * {@code storageType}/{@code bucket} parameters are ignored (the original
+     * file's location is preserved).</p>
      */
     public FileMetadata upload(FileSource fileSource, Enum<?> storageType, String bucket) throws IOException {
         return doUpload(fileSource, storageType, bucket, null);
@@ -306,11 +343,13 @@ public class FileUploadService {
             // defend against signature-DB updates since a prior ingest.
             scanForVirus(tempFile.path());
 
-            FileMetadata existing = metadataRepository.findByChecksum(checksum);
-            if (existing != null) {
-                log.info("Duplicate file detected (checksum={}), returning existing metadata: {}",
-                        checksum, existing.key());
-                return existing;
+            if (deduplication) {
+                FileMetadata existing = metadataRepository.findByChecksum(checksum);
+                if (existing != null) {
+                    log.info("Duplicate file detected (checksum={}), returning existing metadata: {}",
+                            checksum, existing.key());
+                    return existing;
+                }
             }
 
             FileFormat format = formatExtractor.extract(header.asInputStream());
@@ -351,10 +390,13 @@ public class FileUploadService {
                 try {
                     saved = metadataRepository.save(metadata);
                 } catch (RuntimeException saveFailure) {
-                    // A unique checksum constraint may mean another concurrent
-                    // upload committed the same content between findByChecksum
-                    // and save. Reuse that metadata after deleting our object.
-                    FileMetadata concurrent = metadataRepository.findByChecksum(checksum);
+                    // With deduplication, a unique checksum constraint may mean another
+                    // concurrent upload committed the same content between
+                    // findByChecksum and save. Reuse that metadata after deleting our
+                    // object. Without deduplication, identical content is never reused.
+                    FileMetadata concurrent = deduplication
+                            ? metadataRepository.findByChecksum(checksum)
+                            : null;
                     if (concurrent != null) {
                         cleanupStorageBestEffort(storage, metadata, saveFailure);
                         log.info("Concurrent duplicate upload detected (checksum={}), "

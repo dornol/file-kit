@@ -17,6 +17,25 @@ Standalone image utilities. Not integrated into the upload flow — call directl
 
 All defaults are auto-registered by the Spring Boot starter and overridable with your own `@Bean`.
 
+## Decoding limit (decompression bombs)
+
+Every `ImageIO*` operation decodes the full image, so memory grows with the
+pixel count, not the file size: a tiny file can declare 50000×50000 pixels.
+Before decoding, each operation reads the width and height from the header and
+rejects images above a pixel limit with
+`FileStorageException(IMAGE_TOO_LARGE)` (`file-kit.image.too-large`). A
+watermark overlay image is checked against the same limit.
+
+- Default: `ImageIOLimits.DEFAULT_MAX_PIXELS` = 100,000,000 pixels (100 MP).
+  One image that size can still need about 400 MB of heap while it is being
+  processed, so lower the limit if your heap or concurrency is tight.
+- Spring Boot: `file-kit.image-max-pixels: 25000000`
+- Standalone: pass the limit to the constructor, e.g.
+  `new ImageIOResizer(new ImageIOMetadataExtractor(), 25_000_000)` or
+  `new ImageIOFormatConverter(25_000_000)`.
+
+Map `IMAGE_TOO_LARGE` to a client error (for example `413`), not a `500`.
+
 ## Metadata extraction
 
 ```java

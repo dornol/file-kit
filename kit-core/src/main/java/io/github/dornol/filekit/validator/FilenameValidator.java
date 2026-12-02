@@ -16,7 +16,8 @@ public final class FilenameValidator {
 
     /**
      * Returns {@code true} if the filename is safe (not null, not blank,
-     * within length limit, no path traversal characters).
+     * within length limit, no path separators, not made only of dots and
+     * spaces, no control characters).
      *
      * @param filename the filename to validate
      * @return {@code true} if safe
@@ -33,13 +34,22 @@ public final class FilenameValidator {
     }
 
     /**
-     * Returns {@code true} if the filename contains path traversal characters
-     * ({@code ..}, {@code /}, or {@code \}).
+     * Returns {@code true} if the filename could address another directory:
+     * it contains a path separator ({@code /} or {@code \}), or it consists only
+     * of dots and spaces ({@code .}, {@code ..}, {@code ...}, {@code ".. "}).
+     * The latter also covers Windows, which strips trailing dots and spaces
+     * from path components.
+     *
+     * <p>Consecutive dots inside a name (e.g. {@code report..final.pdf},
+     * {@code wait....png}) are allowed since 0.2.4: without a separator they
+     * cannot form a traversal sequence, and such names are common.</p>
      *
      * @param filename the filename to check (must not be null)
      * @return {@code true} if dangerous characters are present
      */
     public static boolean containsTraversalCharacters(String filename) {
-        return filename.contains("..") || filename.contains("/") || filename.contains("\\");
+        return filename.indexOf('/') >= 0
+                || filename.indexOf('\\') >= 0
+                || (!filename.isEmpty() && filename.chars().allMatch(c -> c == '.' || c == ' '));
     }
 }

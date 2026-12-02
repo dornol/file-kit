@@ -54,10 +54,19 @@ public class GlobalExceptionHandler {
         return switch (messageKey) {
             case FileStorageException.FILE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case FileStorageException.FILE_TOO_LARGE,
+                 FileStorageException.IMAGE_TOO_LARGE,
                  FileStorageException.QUOTA_EXCEEDED -> HttpStatus.CONTENT_TOO_LARGE;
             case FileStorageException.INVALID_FILENAME,
-                 FileStorageException.RANGE_NOT_SATISFIABLE,
                  FileStorageException.PRESIGNED_URL_FAILED -> HttpStatus.BAD_REQUEST;
+            case FileStorageException.RANGE_NOT_SATISFIABLE -> HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE;
+            // The upload itself was unacceptable: corrupt or unreadable content,
+            // or a detected virus. Not a server fault, so no 500 / error log.
+            case FileStorageException.IMAGE_PROCESSING_FAILED,
+                 FileStorageException.PDF_PROCESSING_FAILED,
+                 FileStorageException.ARCHIVE_PROCESSING_FAILED,
+                 FileStorageException.VIRUS_DETECTED -> HttpStatus.UNPROCESSABLE_CONTENT;
+            // Scanner unreachable or failed: retryable, the file was not judged
+            case FileStorageException.VIRUS_SCAN_ERROR -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }

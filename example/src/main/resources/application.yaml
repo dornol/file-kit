@@ -18,6 +18,9 @@ spring:
     open-in-view: false
 
 app:
+  local-storage:
+    # Dev default is under the OS temp directory, which may be cleaned
+    base-dir: ${LOCAL_STORAGE_DIR:${java.io.tmpdir}/file-kit-example}
   clamav:
     enabled: false
   orphan-cleanup:

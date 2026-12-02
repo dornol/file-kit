@@ -31,8 +31,10 @@ import java.util.Objects;
  *       beyond closing the underlying stream.</li>
  * </ul>
  *
- * <p><b>Not thread-safe.</b> {@link #skip(long)} and {@code mark/reset} are intentionally
- * unsupported to prevent the computation from becoming inconsistent with the consumed bytes.</p>
+ * <p><b>Not thread-safe.</b> {@code mark/reset} is intentionally unsupported to prevent the
+ * computation from becoming inconsistent with the consumed bytes. {@link #skip(long)} is
+ * supported but reads (and hashes) the skipped bytes instead of seeking, so callers such as
+ * HTTP Range handlers can position the stream without breaking the computation.</p>
  *
  * @since 0.1.11
  */
@@ -96,13 +98,31 @@ public final class ChecksumVerifyingInputStream extends FilterInputStream {
     }
 
     /**
-     * Unsupported — skipping bytes would break checksum verification.
+     * Skips up to {@code n} bytes by reading them through {@link #read(byte[], int, int)},
+     * so the skipped bytes are still fed into the checksum computation.
      *
-     * @throws UnsupportedOperationException always
+     * <p>Unlike a seeking skip this costs a read of the skipped range, but it keeps
+     * verification consistent. Reaching EOF while skipping triggers verification exactly
+     * as a normal read would.</p>
+     *
+     * @return the number of bytes actually skipped (0 if {@code n <= 0} or at EOF)
+     * @since 0.2.4
      */
     @Override
-    public long skip(long n) {
-        throw new UnsupportedOperationException("skip() would break checksum verification");
+    public long skip(long n) throws IOException {
+        if (n <= 0) {
+            return 0;
+        }
+        byte[] buf = new byte[(int) Math.min(8192, n)];
+        long remaining = n;
+        while (remaining > 0) {
+            int r = read(buf, 0, (int) Math.min(buf.length, remaining));
+            if (r < 0) {
+                break;
+            }
+            remaining -= r;
+        }
+        return n - remaining;
     }
 
     @Override

@@ -100,7 +100,8 @@ public class FileController {
 ```
 
 **How it works:**
-- `FilePartSource.from(FilePart)` buffers the reactive content to a temp file via `transferTo(Path)`.
+- `FilePartSource.from(FilePart)` streams the reactive content to a temp file. `from(filePart, maxSize)` counts bytes while streaming and stops with `FILE_TOO_LARGE` as soon as the limit is crossed (a declared part `Content-Length` above the limit is rejected without reading); `from(filePart, maxSize, tempDirectory)` picks the temp directory.
+- The temp file is deleted if the transfer fails or the subscription is cancelled (e.g. client disconnect).
 - The resulting `FilePartSource` implements `FileSource`, so it works with `FileUploadService`, `FileValidationHelper`, and all validation logic.
 - `getInputStream()` is replayable (multiple reads), unlike `FilePart.content()`.
 - `Closeable` — always use try-with-resources to clean up the temp file.
@@ -115,6 +116,9 @@ file-kit:
   max-upload-size: 10485760              # 10MB, 0 = unlimited (default)
   verify-checksum-on-download: false     # verify integrity on download (default: false)
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
+  image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
+  deduplication-enabled: false           # reuse existing files with the same checksum (default: false — see "Checksum deduplication")
+  temp-directory: /var/lib/app/file-kit-tmp  # temp files for upload/encryption/decryption/copy/WebFlux parts (default: system temp; must exist)
 ```
 
 ## Validation rules
