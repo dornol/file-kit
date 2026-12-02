@@ -103,6 +103,10 @@ public final class SignedUrlSigner {
     /**
      * Signs a fileKey with an expiration time and returns a URL-safe query
      * fragment {@code "exp={epochSeconds}&sig={base64url-signature}"}.
+     *
+     * @param fileKey    the file key to sign
+     * @param expiration when the signature stops being valid (second precision)
+     * @return the query fragment {@code exp=...&sig=...}
      */
     public String sign(String fileKey, Instant expiration) {
         validateFileKey(fileKey);
@@ -119,6 +123,9 @@ public final class SignedUrlSigner {
      * {@link Instant} range never raise {@link java.time.DateTimeException}
      * (a far-future value is simply checked against the signature).</p>
      *
+     * @param fileKey   the file key from the request
+     * @param exp       the {@code exp} query value, in epoch seconds
+     * @param sigBase64 the {@code sig} query value (Base64url)
      * @throws SignedUrlExpiredException           if {@code exp} is before the signer's current time
      * @throws SignedUrlInvalidSignatureException  if {@code sigBase64} does not match the expected HMAC
      *                                             (or is malformed Base64)

@@ -36,12 +36,22 @@ public class BaseFileValidationSupport<T> {
     private int maxHeight;
     private final long defaultMaxSize;
 
-    /** @param callbacks delegate that implements the actual validation checks */
+    /**
+     * Creates validation support with no default size limit.
+     *
+     * @param callbacks delegate that implements the actual validation checks
+     */
     public BaseFileValidationSupport(FileValidationCallbacks<T> callbacks) {
         this(callbacks, 0);
     }
 
-    /** Creates validation support with a default size used when the annotation leaves maxSize at zero. */
+    /**
+     * Creates validation support with a default size used when the annotation leaves maxSize at zero.
+     *
+     * @param callbacks      delegate that implements the actual validation checks
+     * @param defaultMaxSize size limit in bytes used when the annotation's {@code maxSize} is 0 (0 = no limit)
+     * @throws IllegalArgumentException if {@code defaultMaxSize} is negative
+     */
     public BaseFileValidationSupport(FileValidationCallbacks<T> callbacks, long defaultMaxSize) {
         this.callbacks = callbacks;
         if (defaultMaxSize < 0) {
@@ -166,26 +176,56 @@ public class BaseFileValidationSupport<T> {
         return true;
     }
 
+    /**
+     * Returns the media types allowed by the annotation.
+     *
+     * @return the allowed types; empty means any type
+     */
     public Set<SafeMediaType> getAllowedMediaTypes() {
         return allowedMediaTypes;
     }
 
+    /**
+     * Returns the effective size limit.
+     *
+     * @return the limit in bytes; 0 means none
+     */
     public long getMaxSize() {
         return maxSize;
     }
 
+    /**
+     * Returns the minimum image width.
+     *
+     * @return pixels; 0 means none
+     */
     public int getMinWidth() {
         return minWidth;
     }
 
+    /**
+     * Returns the maximum image width.
+     *
+     * @return pixels; 0 means none
+     */
     public int getMaxWidth() {
         return maxWidth;
     }
 
+    /**
+     * Returns the minimum image height.
+     *
+     * @return pixels; 0 means none
+     */
     public int getMinHeight() {
         return minHeight;
     }
 
+    /**
+     * Returns the maximum image height.
+     *
+     * @return pixels; 0 means none
+     */
     public int getMaxHeight() {
         return maxHeight;
     }

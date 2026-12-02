@@ -17,6 +17,12 @@ public record BatchTransferResult(
         List<FileMetadata> succeeded,
         Map<String, String> failed
 ) {
+    /**
+     * Copies both collections.
+     *
+     * @param succeeded list of successfully transferred file metadata (the new copies/moves)
+     * @param failed    map of source file keys to their failure messages
+     */
     public BatchTransferResult {
         succeeded = List.copyOf(succeeded);
         failed = Map.copyOf(failed);
@@ -24,6 +30,8 @@ public record BatchTransferResult(
 
     /**
      * Returns the total number of requested transfers.
+     *
+     * @return {@code succeeded().size() + failed().size()}
      */
     public int totalRequested() {
         return succeeded.size() + failed.size();
@@ -31,6 +39,8 @@ public record BatchTransferResult(
 
     /**
      * Returns {@code true} if all transfers succeeded.
+     *
+     * @return {@code true} if nothing failed
      */
     public boolean allSucceeded() {
         return failed.isEmpty();

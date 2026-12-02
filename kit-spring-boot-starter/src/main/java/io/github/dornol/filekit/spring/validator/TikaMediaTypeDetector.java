@@ -19,6 +19,10 @@ import java.io.InputStream;
  */
 public class TikaMediaTypeDetector implements MediaTypeDetector {
 
+    /** Creates a detector using Tika's default configuration. */
+    public TikaMediaTypeDetector() {
+    }
+
     private static final String OCTET_STREAM = "application/octet-stream";
 
     private final Tika tika = new Tika();

@@ -50,6 +50,8 @@ public final class MagicByteBuffer {
     }
 
     /**
+     * Creates a buffer with the given capacity.
+     *
      * @param capacity buffer capacity in bytes
      * @throws IllegalArgumentException if {@code capacity < MIN_SIZE}
      */
@@ -65,6 +67,10 @@ public final class MagicByteBuffer {
      * Copies up to {@code len} bytes from {@code buf[off..off+len)} into the
      * internal buffer, until capacity is reached. Bytes beyond capacity are
      * silently ignored.
+     *
+     * @param buf source bytes
+     * @param off offset of the first byte to copy
+     * @param len number of bytes available from {@code off}
      */
     public void observe(byte[] buf, int off, int len) {
         if (size >= buffer.length || len <= 0) {
@@ -76,12 +82,20 @@ public final class MagicByteBuffer {
         size += toCopy;
     }
 
-    /** Returns the number of bytes captured so far. */
+    /**
+     * Returns the number of bytes captured so far.
+     *
+     * @return bytes captured, at most {@link #capacity()}
+     */
     public int size() {
         return size;
     }
 
-    /** Returns the buffer capacity. */
+    /**
+     * Returns the buffer capacity.
+     *
+     * @return the capacity in bytes
+     */
     public int capacity() {
         return buffer.length;
     }
@@ -97,6 +111,8 @@ public final class MagicByteBuffer {
      * <p>The header is bounded to at most {@link #capacity()} bytes (default 16 KiB),
      * so the copy is cheap. Defensive copying ensures the returned stream is
      * independent of any subsequent {@link #observe} calls on this buffer.</p>
+     *
+     * @return a stream over the captured bytes
      */
     public InputStream asInputStream() {
         return new ByteArrayInputStream(Arrays.copyOf(buffer, size));

@@ -27,7 +27,11 @@ public class FileValidationHelper {
     private final MediaTypeValidator mediaType;
     private final ImageDimensionValidator imageDim = new ImageDimensionValidator();
 
-    /** @param detector media type detector for MIME type identification */
+    /**
+     * Creates a helper that detects media types with the given detector.
+     *
+     * @param detector media type detector for MIME type identification
+     */
     public FileValidationHelper(MediaTypeDetector detector) {
         this.mediaType = new MediaTypeValidator(detector);
     }
@@ -45,6 +49,9 @@ public class FileValidationHelper {
 
     /**
      * Returns {@code true} if the file is empty.
+     *
+     * @param value the file to check
+     * @return {@code true} if empty
      */
     public boolean isFileEmpty(FileSource value) {
         Objects.requireNonNull(value, "value");
@@ -56,6 +63,7 @@ public class FileValidationHelper {
      *
      * @param value   the file to check
      * @param maxSize maximum size in bytes (0 = no limit)
+     * @return {@code true} if a limit is set and exceeded
      */
     public boolean isFileSizeExceeded(FileSource value, long maxSize) {
         Objects.requireNonNull(value, "value");
@@ -95,6 +103,11 @@ public class FileValidationHelper {
      * only the image header (width/height) without decoding the full image.
      *
      * @return {@code null} if valid, or the message key for the failed check
+     * @param value     the file to check
+     * @param minWidth  minimum width in pixels (0 = no limit)
+     * @param maxWidth  maximum width in pixels (0 = no limit)
+     * @param minHeight minimum height in pixels (0 = no limit)
+     * @param maxHeight maximum height in pixels (0 = no limit)
      */
     public @Nullable String validateImageDimensions(FileSource value,
                                                      int minWidth, int maxWidth,
@@ -106,6 +119,11 @@ public class FileValidationHelper {
      * Validates image dimensions for each file in the iterable.
      *
      * @return {@code null} if all valid, or the message key for the first failed check
+     * @param files     the files to check
+     * @param minWidth  minimum width in pixels (0 = no limit)
+     * @param maxWidth  maximum width in pixels (0 = no limit)
+     * @param minHeight minimum height in pixels (0 = no limit)
+     * @param maxHeight maximum height in pixels (0 = no limit)
      */
     public @Nullable String validateAllImageDimensions(Iterable<? extends FileSource> files,
                                                         int minWidth, int maxWidth,
@@ -117,6 +135,9 @@ public class FileValidationHelper {
 
     /**
      * Returns {@code true} if any file in the iterable is empty.
+     *
+     * @param files the files to check; a {@code null} element counts as empty
+     * @return {@code true} if any file is empty or missing
      */
     public boolean isAnyFileEmpty(Iterable<? extends FileSource> files) {
         Objects.requireNonNull(files, "files");
@@ -133,6 +154,10 @@ public class FileValidationHelper {
 
     /**
      * Returns {@code true} if any file in the iterable exceeds the given maximum size.
+     *
+     * @param files   the files to check
+     * @param maxSize maximum size in bytes (0 = no limit)
+     * @return {@code true} if any file exceeds the limit
      */
     public boolean isAnyFileSizeExceeded(Iterable<? extends FileSource> files, long maxSize) {
         Objects.requireNonNull(files, "files");
@@ -146,6 +171,9 @@ public class FileValidationHelper {
 
     /**
      * Returns {@code true} if all filenames in the iterable are valid.
+     *
+     * @param files the files to check
+     * @return {@code true} if every filename is acceptable
      */
     public boolean isAllValidFilenames(Iterable<? extends FileSource> files) {
         Objects.requireNonNull(files, "files");
@@ -161,6 +189,8 @@ public class FileValidationHelper {
      * Validates media type and extension for each file.
      *
      * @return {@code null} if all valid, or the message key for the first failed check
+     * @param files   the files to check
+     * @param allowed set of allowed media types
      */
     public @Nullable String validateAllMediaTypeAndExtension(Iterable<? extends FileSource> files,
                                                               Set<SafeMediaType> allowed) {

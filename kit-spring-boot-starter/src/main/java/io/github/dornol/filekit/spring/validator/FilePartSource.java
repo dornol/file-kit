@@ -78,6 +78,10 @@ public class FilePartSource implements FileSource, Closeable {
      * limit is rejected without reading. The temporary file is deleted if the
      * transfer fails or the subscription is cancelled, e.g. by a client
      * disconnect.</p>
+     *
+     * @param filePart the WebFlux file part to wrap
+     * @param maxSize  size limit in bytes; 0 means unlimited
+     * @return a {@code Mono} that emits the buffered source
      */
     public static Mono<FilePartSource> from(FilePart filePart, long maxSize) {
         return from(filePart, maxSize, null);
@@ -88,6 +92,10 @@ public class FilePartSource implements FileSource, Closeable {
      * ({@code null} for the system default). Use a bounded, private filesystem
      * in production.
      *
+     * @param filePart      the WebFlux file part to wrap
+     * @param maxSize       size limit in bytes; 0 means unlimited
+     * @param tempDirectory an existing directory, or {@code null} for the system temp directory
+     * @return a {@code Mono} that emits the buffered source
      * @since 0.2.4
      */
     public static Mono<FilePartSource> from(FilePart filePart, long maxSize, @Nullable Path tempDirectory) {

@@ -42,6 +42,11 @@ public final class DecryptionHelper {
      * the temp file in the given {@code tempDirectory}. When {@code null}, the
      * system temp directory is used.
      *
+     * @param encryptedContent the encrypted input stream (will be closed)
+     * @param fileEncryptor    the encryptor to use for decryption
+     * @param tempDirectory    directory for the decrypted temp file, or {@code null} for the system temp directory
+     * @return an input stream of the decrypted content
+     * @throws FileStorageException if decryption fails
      * @since 0.1.25
      */
     public static InputStream decryptToStream(InputStream encryptedContent,

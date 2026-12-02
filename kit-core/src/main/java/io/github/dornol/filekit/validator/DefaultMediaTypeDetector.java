@@ -40,6 +40,10 @@ import java.net.URLConnection;
  */
 public class DefaultMediaTypeDetector implements MediaTypeDetector {
 
+    /** Creates a detector. */
+    public DefaultMediaTypeDetector() {
+    }
+
     private static final String DEFAULT_MEDIA_TYPE = "application/octet-stream";
 
     @Override

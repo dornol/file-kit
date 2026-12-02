@@ -10,6 +10,11 @@ public class SignedUrlExpiredException extends SignedUrlException {
 
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Creates an exception with the given message.
+     *
+     * @param message the detail message
+     */
     public SignedUrlExpiredException(String message) {
         super(message);
     }

@@ -16,7 +16,11 @@ import java.time.Duration;
  */
 public interface FileStorage {
 
-    /** Returns the enum constant identifying this storage backend. */
+    /**
+     * Returns the enum constant identifying this storage backend.
+     *
+     * @return the storage type; unique among registered backends
+     */
     Enum<?> getStorageType();
 
     /**

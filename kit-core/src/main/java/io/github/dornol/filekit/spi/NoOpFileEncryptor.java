@@ -10,6 +10,10 @@ import java.io.OutputStream;
  */
 public class NoOpFileEncryptor implements FileEncryptor {
 
+    /** Creates a pass-through encryptor. */
+    public NoOpFileEncryptor() {
+    }
+
     @Override
     public boolean isEnabled() {
         return false;

@@ -27,6 +27,8 @@ public final class MediaTypeValidator {
     private final MediaTypeDetector detector;
 
     /**
+     * Creates a validator that detects media types with the given detector.
+     *
      * @param detector media type detector for MIME type identification
      * @throws NullPointerException if {@code detector} is null
      */
@@ -89,6 +91,8 @@ public final class MediaTypeValidator {
      * Validates media type and extension for each file. Returns on the first failure.
      *
      * @return {@code null} if all valid, or the message key for the first failed check
+     * @param files   the files to check
+     * @param allowed set of allowed media types
      */
     public @Nullable String validateAll(Iterable<? extends FileSource> files, Set<SafeMediaType> allowed) {
         Objects.requireNonNull(files, "files");

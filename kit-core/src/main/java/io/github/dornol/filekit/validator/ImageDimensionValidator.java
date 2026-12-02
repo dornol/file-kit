@@ -25,6 +25,10 @@ import java.util.Objects;
  */
 public final class ImageDimensionValidator {
 
+    /** Creates a validator. */
+    public ImageDimensionValidator() {
+    }
+
     private static final Logger log = LoggerFactory.getLogger(ImageDimensionValidator.class);
 
     /**
@@ -92,6 +96,11 @@ public final class ImageDimensionValidator {
      * Validates image dimensions for each file. Returns on the first failure.
      *
      * @return {@code null} if all valid, or the message key for the first failed check
+     * @param files     the files to check
+     * @param minWidth  minimum width in pixels (0 = no limit)
+     * @param maxWidth  maximum width in pixels (0 = no limit)
+     * @param minHeight minimum height in pixels (0 = no limit)
+     * @param maxHeight maximum height in pixels (0 = no limit)
      */
     public @Nullable String validateAll(Iterable<? extends FileSource> files,
                                          int minWidth, int maxWidth,

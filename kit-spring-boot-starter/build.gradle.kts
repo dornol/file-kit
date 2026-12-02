@@ -119,6 +119,13 @@ tasks.check {
 
 tasks.withType<Javadoc>().configureEach {
     options.encoding = "UTF-8"
+    // Public API must stay fully documented: doclint warnings fail the build
+    // (CI runs `./gradlew javadoc`). Xmaxwarns lifts javadoc's 100-warning cap
+    // so a failure lists everything at once.
+    (options as StandardJavadocDocletOptions).apply {
+        addBooleanOption("Xwerror", true)
+        addStringOption("Xmaxwarns", "10000")
+    }
 }
 
 mavenPublishing {

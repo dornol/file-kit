@@ -17,6 +17,12 @@ public record BatchUploadResult(
         List<FileMetadata> succeeded,
         Map<String, String> failed
 ) {
+    /**
+     * Copies both collections.
+     *
+     * @param succeeded list of successfully uploaded file metadata
+     * @param failed    map of original filenames to their failure messages
+     */
     public BatchUploadResult {
         succeeded = List.copyOf(succeeded);
         failed = Map.copyOf(failed);
@@ -24,6 +30,8 @@ public record BatchUploadResult(
 
     /**
      * Returns the total number of requested uploads.
+     *
+     * @return {@code succeeded().size() + failed().size()}
      */
     public int totalRequested() {
         return succeeded.size() + failed.size();
@@ -31,6 +39,8 @@ public record BatchUploadResult(
 
     /**
      * Returns {@code true} if all uploads succeeded.
+     *
+     * @return {@code true} if nothing failed
      */
     public boolean allSucceeded() {
         return failed.isEmpty();

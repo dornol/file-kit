@@ -9,6 +9,7 @@ package io.github.dornol.filekit.spi;
  */
 public class Sha256ChecksumCalculator extends MessageDigestChecksumCalculator {
 
+    /** Creates a SHA-256 calculator. */
     public Sha256ChecksumCalculator() {
         super(ChecksumAlgorithm.SHA_256);
     }

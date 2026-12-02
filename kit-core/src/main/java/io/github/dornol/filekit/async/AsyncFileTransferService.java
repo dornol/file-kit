@@ -29,6 +29,14 @@ public final class AsyncFileTransferService {
     private final FileTransferService sync;
     private final Executor executor;
 
+    /**
+     * Starts building an async wrapper.
+     *
+     * @param sync the synchronous service to delegate to
+     * @return a builder using {@link ForkJoinPool#commonPool()} unless an
+     *         executor is set
+     * @throws NullPointerException if {@code sync} is null
+     */
     public static Builder builder(FileTransferService sync) {
         return new Builder(sync);
     }
@@ -38,28 +46,56 @@ public final class AsyncFileTransferService {
         this.executor = Objects.requireNonNull(b.executor, "executor");
     }
 
-    /** Asynchronously copies a file. Mirrors {@link FileTransferService#copy}. */
+    /**
+     * Asynchronously copies a file. Mirrors {@link FileTransferService#copy}.
+     *
+     * @param fileKey           key of the source file
+     * @param targetStorageType  storage backend to write the copy to
+     * @param targetBucket       bucket to write the copy to
+     * @return a future with the metadata of the new copy
+     */
     public CompletableFuture<FileMetadata> copyAsync(
             String fileKey, Enum<?> targetStorageType, String targetBucket) {
         return CompletableFuture.supplyAsync(
                 () -> sync.copy(fileKey, targetStorageType, targetBucket), executor);
     }
 
-    /** Asynchronously moves a file. Mirrors {@link FileTransferService#move}. */
+    /**
+     * Asynchronously moves a file. Mirrors {@link FileTransferService#move}.
+     *
+     * @param fileKey           key of the source file
+     * @param targetStorageType  storage backend to write the file to
+     * @param targetBucket       bucket to write the file to
+     * @return a future with the metadata of the moved file
+     */
     public CompletableFuture<FileMetadata> moveAsync(
             String fileKey, Enum<?> targetStorageType, String targetBucket) {
         return CompletableFuture.supplyAsync(
                 () -> sync.move(fileKey, targetStorageType, targetBucket), executor);
     }
 
-    /** Asynchronously copies multiple files sequentially. Mirrors {@link FileTransferService#copyAll}. */
+    /**
+     * Asynchronously copies multiple files sequentially. Mirrors {@link FileTransferService#copyAll}.
+     *
+     * @param fileKeys           keys of the source files
+     * @param targetStorageType  storage backend to write to
+     * @param targetBucket       bucket to write to
+     * @return a future with the per-key successes and failures
+     */
     public CompletableFuture<BatchTransferResult> copyAllAsync(
             Collection<String> fileKeys, Enum<?> targetStorageType, String targetBucket) {
         return CompletableFuture.supplyAsync(
                 () -> sync.copyAll(fileKeys, targetStorageType, targetBucket), executor);
     }
 
-    /** Asynchronously moves multiple files sequentially. Mirrors {@link FileTransferService#moveAll}. */
+    /**
+     * Asynchronously moves multiple files sequentially. Mirrors {@link FileTransferService#moveAll}.
+     *
+     * @param fileKeys           keys of the source files
+     * @param targetStorageType  storage backend to write to
+     * @param targetBucket       bucket to write to
+     * @return a future with the per-key successes and failures
+     */
     public CompletableFuture<BatchTransferResult> moveAllAsync(
             Collection<String> fileKeys, Enum<?> targetStorageType, String targetBucket) {
         return CompletableFuture.supplyAsync(
@@ -83,6 +119,10 @@ public final class AsyncFileTransferService {
      * An empty {@code fileKeys} collection yields an immediately-complete
      * future with empty {@code succeeded} / {@code failed}.</p>
      *
+     * @param fileKeys           keys of the source files
+     * @param targetStorageType  storage backend to write to
+     * @param targetBucket       bucket to write to
+     * @return a future with the per-key successes and failures
      * @since 0.1.21
      */
     public CompletableFuture<BatchTransferResult> copyAllParallelAsync(
@@ -96,6 +136,10 @@ public final class AsyncFileTransferService {
      * {@link #copyAllParallelAsync} for parallelism, ordering, empty-input,
      * and failure-collection semantics.
      *
+     * @param fileKeys           keys of the source files
+     * @param targetStorageType  storage backend to write to
+     * @param targetBucket       bucket to write to
+     * @return a future with the per-key successes and failures
      * @since 0.1.21
      */
     public CompletableFuture<BatchTransferResult> moveAllParallelAsync(
@@ -131,6 +175,7 @@ public final class AsyncFileTransferService {
 
     private record Entry(String key, FileMetadata metadata, String failureReason) {}
 
+    /** Builder for {@link AsyncFileTransferService}. */
     public static final class Builder {
 
         private final FileTransferService sync;
@@ -145,6 +190,8 @@ public final class AsyncFileTransferService {
          * {@linkplain io.github.dornol.filekit.async package docs} for
          * selection guidance.
          *
+         * @param executor the executor that runs each operation
+         * @return this builder
          * @throws NullPointerException if {@code executor} is null
          */
         public Builder executor(Executor executor) {
@@ -152,6 +199,11 @@ public final class AsyncFileTransferService {
             return this;
         }
 
+        /**
+         * Builds the async service.
+         *
+         * @return a new {@link AsyncFileTransferService}
+         */
         public AsyncFileTransferService build() {
             return new AsyncFileTransferService(this);
         }

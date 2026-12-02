@@ -59,6 +59,7 @@ public final class FileResponseBuilder {
      * Creates a builder for a file download response (Content-Disposition: attachment).
      *
      * @param metadata file metadata (uses name, format, size)
+     * @return a new builder
      */
     public static FileResponseBuilder download(FileMetadata metadata) {
         Objects.requireNonNull(metadata, "metadata");
@@ -72,6 +73,7 @@ public final class FileResponseBuilder {
      * Creates a builder for a file download response with a custom filename.
      *
      * @param filename download filename
+     * @return a new builder
      */
     public static FileResponseBuilder download(String filename) {
         return new FileResponseBuilder(filename, FileFetchAction.DOWNLOAD);
@@ -82,6 +84,7 @@ public final class FileResponseBuilder {
      * The browser will try to preview the file if possible.
      *
      * @param metadata file metadata (uses name, format, size)
+     * @return a new builder
      */
     public static FileResponseBuilder inline(FileMetadata metadata) {
         Objects.requireNonNull(metadata, "metadata");
@@ -95,6 +98,7 @@ public final class FileResponseBuilder {
      * Creates a builder for an inline response with a custom filename.
      *
      * @param filename inline filename
+     * @return a new builder
      */
     public static FileResponseBuilder inline(String filename) {
         return new FileResponseBuilder(filename, FileFetchAction.INLINE);
@@ -104,6 +108,7 @@ public final class FileResponseBuilder {
      * Sets the Content-Type header.
      *
      * @param contentType MIME type string
+     * @return this builder
      */
     public FileResponseBuilder contentType(String contentType) {
         this.contentType = contentType;
@@ -114,6 +119,7 @@ public final class FileResponseBuilder {
      * Sets the Content-Length header.
      *
      * @param contentLength file size in bytes
+     * @return this builder
      */
     public FileResponseBuilder contentLength(long contentLength) {
         if (contentLength < 0) {
@@ -127,6 +133,7 @@ public final class FileResponseBuilder {
      * Sets the Cache-Control max-age header.
      *
      * @param duration cache duration
+     * @return this builder
      */
     public FileResponseBuilder cache(Duration duration) {
         Objects.requireNonNull(duration, "duration");
@@ -139,6 +146,7 @@ public final class FileResponseBuilder {
      * When set and valid, the response will be 206 Partial Content.
      *
      * @param rangeHeaderValue the Range header value (e.g. "bytes=0-499"), or null for full content
+     * @return this builder
      */
     public FileResponseBuilder range(@Nullable String rangeHeaderValue) {
         this.rangeHeaderValue = rangeHeaderValue;
@@ -213,6 +221,7 @@ public final class FileResponseBuilder {
      *
      * @param body response body (typically a Spring {@link Resource})
      * @return complete ResponseEntity
+     * @param <T> the body type
      */
     public <T> ResponseEntity<T> body(T body) {
         if (rangeHeaderValue != null && contentLength != null) {
@@ -342,6 +351,11 @@ public final class FileResponseBuilder {
             this.dispositionType = dispositionType;
         }
 
+        /**
+         * Returns the Content-Disposition type.
+         *
+         * @return {@code "attachment"} or {@code "inline"}
+         */
         public String getDispositionType() {
             return dispositionType;
         }

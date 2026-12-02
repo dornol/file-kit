@@ -59,6 +59,7 @@ public class FileDownloadService extends AbstractFileOperationService {
         this.tempDirectory = b.tempDirectory;
     }
 
+    /** Builder for {@link FileDownloadService}. */
     public static final class Builder {
 
         private final FileMetadataRepository metadataRepository;
@@ -75,13 +76,23 @@ public class FileDownloadService extends AbstractFileOperationService {
             this.storageResolver = Objects.requireNonNull(storageResolver, "storageResolver");
         }
 
-        /** @param fileEncryptor encryptor for at-rest decryption */
+        /**
+         * Sets the encryptor used to decrypt stored content (default: none).
+         *
+         * @param fileEncryptor encryptor for at-rest decryption
+         * @return this builder
+         */
         public Builder fileEncryptor(FileEncryptor fileEncryptor) {
             this.fileEncryptor = fileEncryptor;
             return this;
         }
 
-        /** @param eventPublisher publisher for file lifecycle events */
+        /**
+         * Sets the event publisher (default: no listeners).
+         *
+         * @param eventPublisher publisher for file lifecycle events
+         * @return this builder
+         */
         public Builder eventPublisher(FileEventPublisher eventPublisher) {
             this.eventPublisher = eventPublisher;
             return this;
@@ -95,6 +106,7 @@ public class FileDownloadService extends AbstractFileOperationService {
          * with {@link FileStorageException#CHECKSUM_MISMATCH} if they differ.</p>
          *
          * @param checksumCalculator the calculator to use for verification
+         * @return this builder
          */
         public Builder checksumCalculator(ChecksumCalculator checksumCalculator) {
             this.checksumCalculator = checksumCalculator;
@@ -109,6 +121,7 @@ public class FileDownloadService extends AbstractFileOperationService {
          * a {@link FileStorageException} is thrown.</p>
          *
          * @param maxPresignedExpiration maximum expiration duration
+         * @return this builder
          */
         public Builder maxPresignedExpiration(Duration maxPresignedExpiration) {
             if (maxPresignedExpiration.isNegative() || maxPresignedExpiration.isZero()) {
@@ -123,6 +136,8 @@ public class FileDownloadService extends AbstractFileOperationService {
          * custom {@link FileEncryptor} is configured). {@code null} (default)
          * uses the system temp directory.
          *
+         * @param tempDirectory an existing directory, or {@code null} for the system temp directory
+         * @return this builder
          * @since 0.1.25
          */
         public Builder tempDirectory(@Nullable Path tempDirectory) {
@@ -130,6 +145,11 @@ public class FileDownloadService extends AbstractFileOperationService {
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link FileDownloadService}
+         */
         public FileDownloadService build() {
             return new FileDownloadService(this);
         }
@@ -153,6 +173,10 @@ public class FileDownloadService extends AbstractFileOperationService {
      * consume the stream to completion.</p>
      *
      * <p>Memory footprint is O(buffer), independent of file size.</p>
+     *
+     * @param fileKey key of the file
+     * @return the metadata and content; the caller must close the content stream
+     * @throws FileStorageException if the file or its storage is not found, or loading fails
      */
     public DownloadResult download(String fileKey) {
         Objects.requireNonNull(fileKey, "fileKey");
@@ -177,6 +201,13 @@ public class FileDownloadService extends AbstractFileOperationService {
         }
     }
 
+    /**
+     * Resolves the URI the file's storage backend reports for it.
+     *
+     * @param fileKey key of the file
+     * @return the URI
+     * @throws FileStorageException if the file or its storage is not found
+     */
     public String resolveUri(String fileKey) {
         Objects.requireNonNull(fileKey, "fileKey");
         FileMetadata metadata = metadataRepository.getByKey(fileKey);
@@ -189,7 +220,11 @@ public class FileDownloadService extends AbstractFileOperationService {
      * <p>If {@link Builder#maxPresignedExpiration(Duration)} was configured,
      * the requested expiration is validated against it.</p>
      *
-     * @throws FileStorageException if the requested expiration exceeds the configured maximum
+     * @param fileKey    key of the file
+     * @param expiration how long the URL stays valid; must be positive
+     * @return the pre-signed URL
+     * @throws FileStorageException with {@link FileStorageException#PRESIGNED_URL_FAILED}
+     *         if {@code expiration} is not positive or exceeds the configured maximum
      */
     public String generatePresignedUrl(String fileKey, Duration expiration) {
         Objects.requireNonNull(fileKey, "fileKey");

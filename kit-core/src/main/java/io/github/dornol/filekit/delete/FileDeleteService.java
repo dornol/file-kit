@@ -46,6 +46,7 @@ public class FileDeleteService extends AbstractFileOperationService {
         this.eventPublisher = Objects.requireNonNull(b.eventPublisher, "eventPublisher");
     }
 
+    /** Builder for {@link FileDeleteService}. */
     public static final class Builder {
 
         private final FileMetadataRepository metadataRepository;
@@ -58,12 +59,22 @@ public class FileDeleteService extends AbstractFileOperationService {
             this.storageResolver = Objects.requireNonNull(storageResolver, "storageResolver");
         }
 
-        /** @param eventPublisher publisher for file lifecycle events */
+        /**
+         * Sets the event publisher (default: no listeners).
+         *
+         * @param eventPublisher publisher for file lifecycle events
+         * @return this builder
+         */
         public Builder eventPublisher(FileEventPublisher eventPublisher) {
             this.eventPublisher = eventPublisher;
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link FileDeleteService}
+         */
         public FileDeleteService build() {
             return new FileDeleteService(this);
         }

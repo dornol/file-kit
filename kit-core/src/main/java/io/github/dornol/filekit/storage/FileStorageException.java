@@ -11,13 +11,27 @@ public class FileStorageException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The i18n message key; part of the serialized form. */
     private final String messageKey;
 
+    /**
+     * Creates an exception.
+     *
+     * @param messageKey i18n message key, typically one of the constants in this class
+     * @param message    detail message for logs
+     */
     public FileStorageException(String messageKey, String message) {
         super(message);
         this.messageKey = messageKey;
     }
 
+    /**
+     * Creates an exception with a cause.
+     *
+     * @param messageKey i18n message key, typically one of the constants in this class
+     * @param message    detail message for logs
+     * @param cause      the underlying failure
+     */
     public FileStorageException(String messageKey, String message, Throwable cause) {
         super(message, cause);
         this.messageKey = messageKey;

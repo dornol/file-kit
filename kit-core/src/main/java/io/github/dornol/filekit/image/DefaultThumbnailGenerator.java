@@ -9,7 +9,11 @@ public class DefaultThumbnailGenerator implements ThumbnailGenerator {
 
     private final ImageResizer resizer;
 
-    /** @param resizer the resizer to delegate thumbnail generation to */
+    /**
+     * Creates a generator that resizes with the given resizer.
+     *
+     * @param resizer the resizer to delegate thumbnail generation to
+     */
     public DefaultThumbnailGenerator(ImageResizer resizer) {
         this.resizer = Objects.requireNonNull(resizer, "resizer");
     }

@@ -25,6 +25,14 @@ public final class AsyncFileDeleteService {
     private final FileDeleteService sync;
     private final Executor executor;
 
+    /**
+     * Starts building an async wrapper.
+     *
+     * @param sync the synchronous service to delegate to
+     * @return a builder using {@link ForkJoinPool#commonPool()} unless an
+     *         executor is set
+     * @throws NullPointerException if {@code sync} is null
+     */
     public static Builder builder(FileDeleteService sync) {
         return new Builder(sync);
     }
@@ -37,6 +45,9 @@ public final class AsyncFileDeleteService {
     /**
      * Asynchronously deletes a file. Mirrors {@link FileDeleteService#delete}.
      * The returned future completes with {@code null} on success.
+     *
+     * @param fileKey key of the file
+     * @return a future that completes when the file is deleted
      */
     public CompletableFuture<Void> deleteAsync(String fileKey) {
         return CompletableFuture.runAsync(() -> sync.delete(fileKey), executor);
@@ -45,6 +56,9 @@ public final class AsyncFileDeleteService {
     /**
      * Asynchronously runs a sequential batch delete. Mirrors
      * {@link FileDeleteService#deleteAll}.
+     *
+     * @param fileKeys keys of the files
+     * @return a future with the per-key successes and failures
      */
     public CompletableFuture<BatchDeleteResult> deleteAllAsync(Collection<String> fileKeys) {
         return CompletableFuture.supplyAsync(() -> sync.deleteAll(fileKeys), executor);
@@ -65,6 +79,8 @@ public final class AsyncFileDeleteService {
      * An empty {@code fileKeys} collection yields an immediately-complete
      * future with empty {@code succeeded} / {@code failed}.</p>
      *
+     * @param fileKeys keys of the files
+     * @return a future with the per-key successes and failures
      * @since 0.1.21
      */
     public CompletableFuture<BatchDeleteResult> deleteAllParallelAsync(Collection<String> fileKeys) {
@@ -92,6 +108,7 @@ public final class AsyncFileDeleteService {
 
     private record Entry(String key, String failureReason) {}
 
+    /** Builder for {@link AsyncFileDeleteService}. */
     public static final class Builder {
 
         private final FileDeleteService sync;
@@ -106,6 +123,8 @@ public final class AsyncFileDeleteService {
          * {@linkplain io.github.dornol.filekit.async package docs} for
          * selection guidance.
          *
+         * @param executor the executor that runs each operation
+         * @return this builder
          * @throws NullPointerException if {@code executor} is null
          */
         public Builder executor(Executor executor) {
@@ -113,6 +132,11 @@ public final class AsyncFileDeleteService {
             return this;
         }
 
+        /**
+         * Builds the async service.
+         *
+         * @return a new {@link AsyncFileDeleteService}
+         */
         public AsyncFileDeleteService build() {
             return new AsyncFileDeleteService(this);
         }

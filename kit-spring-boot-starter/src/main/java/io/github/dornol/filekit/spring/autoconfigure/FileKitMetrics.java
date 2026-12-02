@@ -32,10 +32,21 @@ public class FileKitMetrics implements FileEventListener {
     private final MeterRegistry registry;
     private final boolean includeBucket;
 
+    /**
+     * Creates a listener that records metrics without the bucket tag.
+     *
+     * @param registry where to record
+     */
     public FileKitMetrics(MeterRegistry registry) {
         this(registry, false);
     }
 
+    /**
+     * Creates a listener that records metrics.
+     *
+     * @param registry      where to record
+     * @param includeBucket whether to tag meters with the bucket (adds cardinality)
+     */
     public FileKitMetrics(MeterRegistry registry, boolean includeBucket) {
         this.registry = registry;
         this.includeBucket = includeBucket;

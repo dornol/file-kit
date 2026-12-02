@@ -21,6 +21,18 @@ public record FileMetadata(
         FileFormat format,
         FileLocation location
 ) {
+    /**
+     * Validates the components.
+     *
+     * @param key      unique identifier for the file
+     * @param name     original filename as provided by the client
+     * @param size     file size in bytes
+     * @param checksum content checksum (algorithm determined by {@link io.github.dornol.filekit.spi.ChecksumCalculator})
+     * @param format   detected file format
+     * @param location physical storage location
+     * @throws NullPointerException if a component is null
+     * @throws IllegalArgumentException if the size is negative, the name is unsafe, or the key or checksum is blank or contains control characters
+     */
     public FileMetadata {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(name, "name");

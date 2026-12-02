@@ -14,6 +14,15 @@ public record FileFormat(
         String extension,
         String primaryType
 ) {
+    /**
+     * Validates the components.
+     *
+     * @param mimeType    full MIME type (e.g. {@code "image/jpeg"})
+     * @param extension   file extension without dot (e.g. {@code "jpg"})
+     * @param primaryType primary MIME type (e.g. {@code "image"})
+     * @throws NullPointerException if a component is null
+     * @throws IllegalArgumentException if a component is blank or contains control characters
+     */
     public FileFormat {
         Objects.requireNonNull(mimeType, "mimeType");
         Objects.requireNonNull(extension, "extension");

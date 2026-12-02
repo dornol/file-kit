@@ -18,7 +18,11 @@ public class MultipartFileSource implements FileSource {
 
     private final MultipartFile multipartFile;
 
-    /** @param multipartFile the Spring multipart file to wrap */
+    /**
+     * Wraps a multipart file.
+     *
+     * @param multipartFile the Spring multipart file to wrap
+     */
     public MultipartFileSource(MultipartFile multipartFile) {
         this.multipartFile = Objects.requireNonNull(multipartFile, "multipartFile");
     }

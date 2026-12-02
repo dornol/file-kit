@@ -96,8 +96,17 @@ import java.util.List;
 @EnableConfigurationProperties(FileKitProperties.class)
 public class FileKitAutoConfiguration {
 
+    /** Creates the configuration; instantiated by Spring. */
+    public FileKitAutoConfiguration() {
+    }
+
     private static final Logger log = LoggerFactory.getLogger(FileKitAutoConfiguration.class);
 
+    /**
+     * Media type detector: {@link TikaMediaTypeDetector} when Apache Tika is on the classpath, otherwise {@link DefaultMediaTypeDetector}.
+     *
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public MediaTypeDetector mediaTypeDetector() {
@@ -110,6 +119,12 @@ public class FileKitAutoConfiguration {
         return new DefaultMediaTypeDetector();
     }
 
+    /**
+     * Default {@link FileValidationHelper}.
+     *
+     * @param detector detects media types
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public FileValidationHelper fileValidationHelper(MediaTypeDetector detector) {
@@ -117,24 +132,50 @@ public class FileKitAutoConfiguration {
         return new FileValidationHelper(detector);
     }
 
+    /**
+     * Default {@link MultipartFileValidator}.
+     *
+     * @param helper shared validation checks
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public MultipartFileValidator multipartFileValidator(FileValidationHelper helper, FileKitProperties properties) {
         return new MultipartFileValidator(helper, properties.getMaxUploadSize());
     }
 
+    /**
+     * Default {@link MultipartFileArrayValidator}.
+     *
+     * @param helper shared validation checks
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public MultipartFileArrayValidator multipartFileArrayValidator(FileValidationHelper helper, FileKitProperties properties) {
         return new MultipartFileArrayValidator(helper, properties.getMaxUploadSize());
     }
 
+    /**
+     * Default {@link MultipartFileCollectionValidator}.
+     *
+     * @param helper shared validation checks
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public MultipartFileCollectionValidator multipartFileCollectionValidator(FileValidationHelper helper, FileKitProperties properties) {
         return new MultipartFileCollectionValidator(helper, properties.getMaxUploadSize());
     }
 
+    /**
+     * SHA-256 checksum calculator.
+     *
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ChecksumCalculator checksumCalculator() {
@@ -142,6 +183,12 @@ public class FileKitAutoConfiguration {
         return new Sha256ChecksumCalculator();
     }
 
+    /**
+     * Resolves storage backends; registered when at least one {@link FileStorage} bean exists.
+     *
+     * @param storages the registered storage backends
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(FileStorage.class)
@@ -150,6 +197,13 @@ public class FileKitAutoConfiguration {
         return new FileStorageResolver(storages);
     }
 
+    /**
+     * Pass-through {@link NoOpFileEncryptor} used when the application registers no encryptor.
+     *
+     * @param properties file-kit configuration properties
+     * @return the bean
+     * @throws IllegalStateException if {@code file-kit.encryption-required} is true
+     */
     @Bean
     @ConditionalOnMissingBean
     public FileEncryptor fileEncryptor(FileKitProperties properties) {
@@ -161,6 +215,13 @@ public class FileKitAutoConfiguration {
         return new NoOpFileEncryptor();
     }
 
+    /**
+     * Quota checker; registered when both a {@link QuotaPolicy} and a {@link QuotaUsageProvider} bean exist.
+     *
+     * @param policy the quota limit
+     * @param provider the current quota usage
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({QuotaPolicy.class, QuotaUsageProvider.class})
@@ -169,6 +230,12 @@ public class FileKitAutoConfiguration {
         return new QuotaChecker(policy, provider);
     }
 
+    /**
+     * Publishes lifecycle events to every {@link FileEventListener} bean.
+     *
+     * @param listeners event listeners, in their declared order
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public FileEventPublisher fileEventPublisher(ObjectProvider<FileEventListener> listeners) {
@@ -177,6 +244,20 @@ public class FileKitAutoConfiguration {
         return new FileEventPublisher(list);
     }
 
+    /**
+     * Default {@link FileUploadService}.
+     *
+     * @param checksumCalculator computes content checksums
+     * @param metadataRepository the application's metadata repository
+     * @param formatExtractor detects the stored file format
+     * @param storageResolver finds the storage backend for a storage type
+     * @param properties file-kit configuration properties
+     * @param virusScannerProvider optional virus scanner
+     * @param fileEncryptor at-rest encryption
+     * @param quotaCheckerProvider optional quota checker
+     * @param eventPublisher publishes lifecycle events
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({FileMetadataRepository.class, FileFormatExtractor.class, FileStorageResolver.class})
@@ -210,6 +291,13 @@ public class FileKitAutoConfiguration {
                 .build();
     }
 
+    /**
+     * WebFlux upload adapter; registered when WebFlux is on the classpath.
+     *
+     * @param fileUploadService the blocking upload service to delegate to
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnClass(name = {
@@ -223,6 +311,17 @@ public class FileKitAutoConfiguration {
                 tempDirectory(properties));
     }
 
+    /**
+     * Default {@link FileDownloadService}.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param storageResolver finds the storage backend for a storage type
+     * @param fileEncryptor at-rest encryption
+     * @param eventPublisher publishes lifecycle events
+     * @param checksumCalculator computes content checksums
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
@@ -248,6 +347,14 @@ public class FileKitAutoConfiguration {
         return builder.build();
     }
 
+    /**
+     * Default {@link FileDeleteService}.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param storageResolver finds the storage backend for a storage type
+     * @param eventPublisher publishes lifecycle events
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
@@ -260,6 +367,13 @@ public class FileKitAutoConfiguration {
                 .build();
     }
 
+    /**
+     * Default {@link FileRenameService}.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param eventPublisher publishes lifecycle events
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(FileMetadataRepository.class)
@@ -271,6 +385,15 @@ public class FileKitAutoConfiguration {
                 .build();
     }
 
+    /**
+     * Default {@link SpringDownloadService}.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param storageResolver finds the storage backend for a storage type
+     * @param fileEncryptor at-rest encryption
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
@@ -285,6 +408,11 @@ public class FileKitAutoConfiguration {
                 .build();
     }
 
+    /**
+     * Default {@link ImageMetadataExtractor}.
+     *
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageMetadataExtractor imageMetadataExtractor() {
@@ -292,6 +420,13 @@ public class FileKitAutoConfiguration {
         return new ImageIOMetadataExtractor();
     }
 
+    /**
+     * Default {@link ImageResizer}.
+     *
+     * @param metadataExtractor reads image dimensions and format
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageResizer imageResizer(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
@@ -299,6 +434,13 @@ public class FileKitAutoConfiguration {
         return new ImageIOResizer(metadataExtractor, properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link ImageWatermarker}.
+     *
+     * @param metadataExtractor reads image dimensions and format
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageWatermarker imageWatermarker(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
@@ -306,6 +448,13 @@ public class FileKitAutoConfiguration {
         return new ImageIOWatermarker(metadataExtractor, properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link ImageRotator}.
+     *
+     * @param metadataExtractor reads image dimensions and format
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageRotator imageRotator(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
@@ -313,6 +462,13 @@ public class FileKitAutoConfiguration {
         return new ImageIORotator(metadataExtractor, properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link ImageCropper}.
+     *
+     * @param metadataExtractor reads image dimensions and format
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageCropper imageCropper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
@@ -320,6 +476,12 @@ public class FileKitAutoConfiguration {
         return new ImageIOCropper(metadataExtractor, properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link ThumbnailGenerator}.
+     *
+     * @param imageResizer resizes images
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ThumbnailGenerator thumbnailGenerator(ImageResizer imageResizer) {
@@ -327,6 +489,11 @@ public class FileKitAutoConfiguration {
         return new DefaultThumbnailGenerator(imageResizer);
     }
 
+    /**
+     * Default {@link ArchiveMetadataExtractor}.
+     *
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ArchiveMetadataExtractor archiveMetadataExtractor() {
@@ -334,6 +501,13 @@ public class FileKitAutoConfiguration {
         return new ZipArchiveMetadataExtractor();
     }
 
+    /**
+     * Default {@link ExifStripper}.
+     *
+     * @param metadataExtractor reads image dimensions and format
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ExifStripper exifStripper(ImageMetadataExtractor metadataExtractor, FileKitProperties properties) {
@@ -341,6 +515,12 @@ public class FileKitAutoConfiguration {
         return new ImageIOExifStripper(metadataExtractor, properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link ImageFormatConverter}.
+     *
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     public ImageFormatConverter imageFormatConverter(FileKitProperties properties) {
@@ -348,6 +528,16 @@ public class FileKitAutoConfiguration {
         return new ImageIOFormatConverter(properties.getImageMaxPixels());
     }
 
+    /**
+     * Default {@link FileTransferService}.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param storageResolver finds the storage backend for a storage type
+     * @param quotaCheckerProvider optional quota checker
+     * @param eventPublisher publishes lifecycle events
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
@@ -379,6 +569,13 @@ public class FileKitAutoConfiguration {
     @ConditionalOnClass(name = "io.micrometer.core.instrument.MeterRegistry")
     static class MetricsConfiguration {
 
+        /**
+         * Default {@link FileKitMetrics}.
+         *
+         * @param meterRegistry the actuator meter registry
+         * @param properties file-kit configuration properties
+         * @return the bean
+         */
         @Bean
         @ConditionalOnMissingBean
         @ConditionalOnBean(type = "io.micrometer.core.instrument.MeterRegistry")
@@ -394,6 +591,12 @@ public class FileKitAutoConfiguration {
     @ConditionalOnClass(name = "org.springframework.boot.health.contributor.HealthIndicator")
     static class StorageHealthConfiguration {
 
+        /**
+         * Default {@link FileKitStorageHealthIndicator}.
+         *
+         * @param storages the registered storage backends
+         * @return the bean
+         */
         @Bean
         @ConditionalOnMissingBean(FileKitStorageHealthIndicator.class)
         @ConditionalOnBean(FileStorage.class)

@@ -113,6 +113,7 @@ public class FileUploadService {
         this.deduplication = b.deduplication;
     }
 
+    /** Builder for {@link FileUploadService}. */
     public static final class Builder {
 
         private final ChecksumCalculator checksumCalculator;
@@ -139,7 +140,12 @@ public class FileUploadService {
             this.storageResolver = storageResolver;
         }
 
-        /** @param maxUploadSize maximum file size in bytes (0 = unlimited) */
+        /**
+         * Sets the size limit.
+         *
+         * @param maxUploadSize maximum file size in bytes (0 = unlimited)
+         * @return this builder
+         */
         public Builder maxUploadSize(long maxUploadSize) {
             if (maxUploadSize < 0) {
                 throw new IllegalArgumentException("maxUploadSize must not be negative: " + maxUploadSize);
@@ -148,25 +154,45 @@ public class FileUploadService {
             return this;
         }
 
-        /** @param virusScanner optional virus scanner; files are scanned before upload */
+        /**
+         * Sets the virus scanner (default: none).
+         *
+         * @param virusScanner optional virus scanner; files are scanned before upload
+         * @return this builder
+         */
         public Builder virusScanner(@Nullable VirusScanner virusScanner) {
             this.virusScanner = virusScanner;
             return this;
         }
 
-        /** @param fileEncryptor encryptor for at-rest encryption */
+        /**
+         * Sets the encryptor for stored content (default: none).
+         *
+         * @param fileEncryptor encryptor for at-rest encryption
+         * @return this builder
+         */
         public Builder fileEncryptor(FileEncryptor fileEncryptor) {
             this.fileEncryptor = fileEncryptor;
             return this;
         }
 
-        /** @param quotaChecker optional quota checker; quota is verified before upload */
+        /**
+         * Sets the quota checker (default: none).
+         *
+         * @param quotaChecker optional quota checker; quota is verified before upload
+         * @return this builder
+         */
         public Builder quotaChecker(@Nullable QuotaChecker quotaChecker) {
             this.quotaChecker = quotaChecker;
             return this;
         }
 
-        /** @param eventPublisher publisher for file lifecycle events */
+        /**
+         * Sets the event publisher (default: no listeners).
+         *
+         * @param eventPublisher publisher for file lifecycle events
+         * @return this builder
+         */
         public Builder eventPublisher(FileEventPublisher eventPublisher) {
             this.eventPublisher = eventPublisher;
             return this;
@@ -178,6 +204,8 @@ public class FileUploadService {
          * magic-byte prefix (e.g. some XML wrappers) at the cost of per-upload
          * memory. Default: {@link MagicByteBuffer#DEFAULT_SIZE} (16 KiB).
          *
+         * @param bytes buffer size in bytes
+         * @return this builder
          * @throws IllegalArgumentException if {@code bytes < MagicByteBuffer.MIN_SIZE}
          * @since 0.1.12
          */
@@ -197,6 +225,8 @@ public class FileUploadService {
          * a missing directory raises {@link java.nio.file.NoSuchFileException}
          * at upload time.
          *
+         * @param tempDirectory an existing directory, or {@code null} for the system temp directory
+         * @return this builder
          * @since 0.1.25
          */
         public Builder tempDirectory(@Nullable Path tempDirectory) {
@@ -226,6 +256,7 @@ public class FileUploadService {
          * </ul>
          *
          * @param deduplication {@code true} to reuse existing files with the same checksum
+         * @return this builder
          * @since 0.2.4
          */
         public Builder deduplication(boolean deduplication) {
@@ -233,6 +264,11 @@ public class FileUploadService {
             return this;
         }
 
+        /**
+         * Builds the service.
+         *
+         * @return a new {@link FileUploadService}
+         */
         public FileUploadService build() {
             return new FileUploadService(this);
         }
@@ -248,6 +284,12 @@ public class FileUploadService {
      * <em>not</em> executed, no upload event is fired, and the
      * {@code storageType}/{@code bucket} parameters are ignored (the original
      * file's location is preserved).</p>
+     *
+     * @param fileSource  the file to upload
+     * @param storageType storage backend to use
+     * @param bucket      target bucket
+     * @return the saved metadata, or the existing metadata for a deduplicated upload
+     * @throws IOException if reading the source or a temp file fails
      */
     public FileMetadata upload(FileSource fileSource, Enum<?> storageType, String bucket) throws IOException {
         return doUpload(fileSource, storageType, bucket, null);
@@ -282,6 +324,8 @@ public class FileUploadService {
      * @param storageType storage backend to use
      * @param bucket      target bucket
      * @param callback    business logic to run after upload, before metadata save
+     * @return the saved metadata, or the existing metadata for a deduplicated upload
+     * @throws IOException if reading the source or a temp file fails
      */
     public FileMetadata upload(FileSource fileSource, Enum<?> storageType, String bucket,
                                UploadCallback callback) throws IOException {
