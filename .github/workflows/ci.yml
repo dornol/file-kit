@@ -65,6 +65,9 @@ jobs:
       - name: Starter tests on Spring Boot 3
         run: ./gradlew :kit-spring-boot-starter:test -PbootTestVersion=3.5.16 --no-daemon
 
+      - name: Starter tests on Tika 3
+        run: ./gradlew :kit-spring-boot-starter:test -PtikaTestVersion=3.3.2 --rerun --no-daemon
+
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v7

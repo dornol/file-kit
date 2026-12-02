@@ -20,6 +20,9 @@ All notable changes to this project are documented in this file.
   rejected by the default detector; use Tika for those.
 
 ### Changed
+- Tika (optional, `compileOnly`) is compiled and tested against 4.2.0;
+  Tika 3.x keeps working and is covered by a CI step
+  (`-PtikaTestVersion=3.3.2`).
 - `BucketNameValidator` (used by `FileLocation` and `FileUploadCommand`)
   rejects bucket names made only of dots (`.`, `..`, `...`). They matched the
   character pattern but are path segments, so a filesystem-backed storage
@@ -115,6 +118,11 @@ All notable changes to this project are documented in this file.
 - Array/collection validators (`FileSource[]`, `Collection<FileSource>`,
   `MultipartFile[]`, `Collection<MultipartFile>`) report a `null` element as
   `FILE_EMPTY` instead of throwing `NullPointerException`.
+- `TikaMediaTypeDetector` works with Tika 4: Tika 4 no longer resets a
+  plain `InputStream` after detection, so the second detection pass saw an
+  empty stream and every signature format (PNG, JPEG, PDF, ...) was reported
+  as `application/octet-stream`, failing validation. The stream is now
+  wrapped in a `TikaInputStream` (without closing the caller's stream).
 - `MediaTypeValidator` compares the detected type with the allow-list
   case-insensitively, as it already did for the extension check.
 - Example: the S3 presigner now uses path-style access like the client
