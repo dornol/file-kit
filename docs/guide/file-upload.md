@@ -100,7 +100,8 @@ public class FileController {
 ```
 
 **How it works:**
-- `FilePartSource.from(FilePart)` buffers the reactive content to a temp file via `transferTo(Path)`.
+- `FilePartSource.from(FilePart)` streams the reactive content to a temp file. `from(filePart, maxSize)` counts bytes while streaming and stops with `FILE_TOO_LARGE` as soon as the limit is crossed (a declared part `Content-Length` above the limit is rejected without reading); `from(filePart, maxSize, tempDirectory)` picks the temp directory.
+- The temp file is deleted if the transfer fails or the subscription is cancelled (e.g. client disconnect).
 - The resulting `FilePartSource` implements `FileSource`, so it works with `FileUploadService`, `FileValidationHelper`, and all validation logic.
 - `getInputStream()` is replayable (multiple reads), unlike `FilePart.content()`.
 - `Closeable` — always use try-with-resources to clean up the temp file.

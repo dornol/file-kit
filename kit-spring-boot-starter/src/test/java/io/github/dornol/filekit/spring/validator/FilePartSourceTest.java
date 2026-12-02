@@ -1,7 +1,14 @@
 package io.github.dornol.filekit.spring.validator;
 
+import io.github.dornol.filekit.storage.FileStorageException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.HttpHeaders;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Mono;
 
@@ -10,11 +17,19 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FilePartSourceTest {
@@ -22,11 +37,9 @@ class FilePartSourceTest {
     private FilePart mockFilePart(String filename, byte[] content) {
         FilePart filePart = mock(FilePart.class);
         when(filePart.filename()).thenReturn(filename);
-        when(filePart.transferTo(any(Path.class))).thenAnswer(invocation -> {
-            Path target = invocation.getArgument(0);
-            Files.write(target, content);
-            return Mono.empty();
-        });
+        when(filePart.content()).thenReturn(content.length == 0
+                ? Flux.empty()
+                : Flux.defer(() -> Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(content.clone()))));
         return filePart;
     }
 
@@ -190,32 +203,227 @@ class FilePartSourceTest {
     class ErrorCleanup {
 
         @Test
-        void transferToFailure_cleansTempFile() {
+        void contentFailure_propagates() {
             FilePart filePart = mock(FilePart.class);
             when(filePart.filename()).thenReturn("fail.txt");
-            when(filePart.transferTo(any(Path.class))).thenReturn(
-                    Mono.error(new RuntimeException("transfer failed")));
+            when(filePart.content()).thenReturn(Flux.error(new RuntimeException("transfer failed")));
 
-            // Should not leave orphaned temp files
             assertThatThrownBy(() -> FilePartSource.from(filePart).block())
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("transfer failed");
         }
+    }
+
+    // ── Streaming size limit, temp directory, cancellation (0.2.4) ──
+
+    @Nested
+    class StreamingLimitAndCleanup {
+
+        @TempDir
+        Path tempDir;
+
+        private static final int CHUNK = 1024;
+
+        /** A part whose content is {@code chunks} lazily generated 1 KiB buffers; counts emitted chunks. */
+        private FilePart streamingPart(int chunks, AtomicInteger emitted) {
+            FilePart filePart = mock(FilePart.class);
+            when(filePart.filename()).thenReturn("big.bin");
+            when(filePart.headers()).thenReturn(new HttpHeaders());
+            when(filePart.content()).thenReturn(Flux.range(0, chunks).map(i -> {
+                emitted.incrementAndGet();
+                byte[] bytes = new byte[CHUNK];
+                Arrays.fill(bytes, i.byteValue());
+                return DefaultDataBufferFactory.sharedInstance.wrap(bytes);
+            }));
+            return filePart;
+        }
+
+        private long filesIn(Path dir) throws IOException {
+            try (Stream<Path> files = Files.list(dir)) {
+                return files.count();
+            }
+        }
+
+        private void awaitEmpty(Path dir) throws Exception {
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (filesIn(dir) > 0 && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertThat(filesIn(dir)).as("temp files left in " + dir).isZero();
+        }
 
         @Test
-        void fileSizeFailure_cleansTempFile() {
-            FilePart filePart = mock(FilePart.class);
-            when(filePart.filename()).thenReturn("fail.txt");
-            when(filePart.transferTo(any(Path.class))).thenAnswer(invocation -> {
-                Path target = invocation.getArgument(0);
-                // Write content, then delete the file to make Files.size() fail
-                Files.write(target, "data".getBytes(StandardCharsets.UTF_8));
-                Files.delete(target);
-                return Mono.empty();
-            });
+        void oversizedStream_rejectedWhileStreaming_notAfterFullTransfer() throws IOException {
+            AtomicInteger emitted = new AtomicInteger();
+            FilePart part = streamingPart(1000, emitted); // ~1 MiB offered
 
-            assertThatThrownBy(() -> FilePartSource.from(filePart).block())
-                    .hasCauseInstanceOf(java.nio.file.NoSuchFileException.class);
+            assertThatThrownBy(() -> FilePartSource.from(part, 3 * CHUNK, tempDir).block())
+                    .isInstanceOfSatisfying(FileStorageException.class,
+                            e -> assertThat(e.getMessageKey()).isEqualTo(FileStorageException.FILE_TOO_LARGE));
+
+            // Stopped right after crossing the limit instead of writing all 1000 chunks
+            assertThat(emitted.get()).isLessThan(10);
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void exactlyAtLimit_accepted_allBytesWritten() throws IOException {
+            AtomicInteger emitted = new AtomicInteger();
+            FilePart part = streamingPart(4, emitted);
+
+            try (FilePartSource source = FilePartSource.from(part, 4 * CHUNK, tempDir).block()) {
+                assertThat(source).isNotNull();
+                assertThat(source.getSize()).isEqualTo(4L * CHUNK);
+                try (InputStream in = source.getInputStream()) {
+                    byte[] all = in.readAllBytes();
+                    assertThat(all).hasSize(4 * CHUNK);
+                    assertThat(all[0]).isZero();
+                    assertThat((int) all[4 * CHUNK - 1]).isEqualTo(3);
+                }
+            }
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void oneByteOverLimit_rejected() throws IOException {
+            FilePart part = streamingPart(4, new AtomicInteger());
+
+            assertThatThrownBy(() -> FilePartSource.from(part, 4L * CHUNK - 1, tempDir).block())
+                    .isInstanceOf(FileStorageException.class);
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void declaredContentLengthOverLimit_rejectedWithoutReading() throws IOException {
+            FilePart part = mock(FilePart.class);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentLength(10_000);
+            when(part.headers()).thenReturn(headers);
+            when(part.filename()).thenReturn("declared.bin");
+
+            assertThatThrownBy(() -> FilePartSource.from(part, 1000, tempDir).block())
+                    .isInstanceOfSatisfying(FileStorageException.class,
+                            e -> assertThat(e.getMessageKey()).isEqualTo(FileStorageException.FILE_TOO_LARGE));
+            verify(part, never()).content();
+            verify(part, never()).transferTo(any(Path.class));
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void unlimited_acceptsLargeContent() throws IOException {
+            AtomicInteger emitted = new AtomicInteger();
+            FilePart part = streamingPart(200, emitted);
+
+            try (FilePartSource source = FilePartSource.from(part, 0, tempDir).block()) {
+                assertThat(source.getSize()).isEqualTo(200L * CHUNK);
+            }
+            assertThat(emitted.get()).isEqualTo(200);
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void neverCallsTransferTo() throws IOException {
+            FilePart part = mockFilePart("u.txt", "hello".getBytes(StandardCharsets.UTF_8));
+
+            try (FilePartSource source = FilePartSource.from(part, 0, tempDir).block()) {
+                assertThat(source.getSize()).isEqualTo(5);
+            }
+            verify(part, never()).transferTo(any(Path.class));
+        }
+
+        @Test
+        void tempFileCreatedInGivenDirectory() throws IOException {
+            FilePart part = mockFilePart("d.txt", "hello".getBytes(StandardCharsets.UTF_8));
+
+            try (FilePartSource source = FilePartSource.from(part, 0, tempDir).block()) {
+                assertThat(source).isNotNull();
+                assertThat(filesIn(tempDir)).isEqualTo(1);
+            }
+            assertThat(filesIn(tempDir)).isZero();
+        }
+
+        @Test
+        void cancelDuringLimitedTransfer_deletesTempFile() throws Exception {
+            FilePart part = mock(FilePart.class);
+            when(part.filename()).thenReturn("stuck.bin");
+            when(part.headers()).thenReturn(new HttpHeaders());
+            // One chunk, then the client stalls forever
+            when(part.content()).thenReturn(Flux.concat(
+                    Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(new byte[CHUNK])),
+                    Flux.never()));
+
+            Disposable subscription = FilePartSource.from(part, 10L * CHUNK, tempDir).subscribe();
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (filesIn(tempDir) == 0 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertThat(filesIn(tempDir)).isEqualTo(1);
+
+            subscription.dispose(); // client disconnected
+
+            awaitEmpty(tempDir);
+        }
+
+        @Test
+        void cancelAtAnyPoint_neverLeaksTempFile_stress() throws Exception {
+            // Cancels at varying moments, including between temp-file creation
+            // and the transfer starting.
+            for (int i = 0; i < 300; i++) {
+                FilePart part = mock(FilePart.class);
+                when(part.filename()).thenReturn("race.bin");
+                when(part.headers()).thenReturn(new HttpHeaders());
+                when(part.content()).thenReturn(Flux.never());
+
+                Disposable subscription = FilePartSource.from(part, 10L * CHUNK, tempDir).subscribe();
+                if (i % 3 == 1) {
+                    Thread.onSpinWait();
+                } else if (i % 3 == 2) {
+                    while (filesIn(tempDir) == 0) {
+                        Thread.onSpinWait();
+                    }
+                }
+                subscription.dispose();
+            }
+
+            awaitEmpty(tempDir);
+        }
+
+        @Test
+        void cancelDuringUnlimitedTransfer_deletesTempFile() throws Exception {
+            FilePart part = mock(FilePart.class);
+            when(part.filename()).thenReturn("stuck.bin");
+            CountDownLatch firstChunkWritten = new CountDownLatch(1);
+            when(part.content()).thenReturn(Flux.concat(
+                    Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(new byte[]{1, 2, 3})),
+                    Flux.<DataBuffer>never().doOnSubscribe(sub -> firstChunkWritten.countDown())));
+
+            Disposable subscription = FilePartSource.from(part, 0, tempDir).subscribe();
+            assertThat(firstChunkWritten.await(5, TimeUnit.SECONDS)).isTrue();
+
+            subscription.dispose();
+
+            awaitEmpty(tempDir);
+        }
+
+        @Test
+        void streamError_deletesTempFile() throws Exception {
+            FilePart part = mock(FilePart.class);
+            when(part.filename()).thenReturn("broken.bin");
+            when(part.headers()).thenReturn(new HttpHeaders());
+            when(part.content()).thenReturn(Flux.concat(
+                    Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(new byte[CHUNK])),
+                    Flux.error(new IllegalStateException("connection reset"))));
+
+            assertThatThrownBy(() -> FilePartSource.from(part, 10L * CHUNK, tempDir).block())
+                    .hasMessageContaining("connection reset");
+            awaitEmpty(tempDir);
+        }
+
+        @Test
+        void negativeMaxSize_rejected() {
+            FilePart part = mock(FilePart.class);
+            assertThatThrownBy(() -> FilePartSource.from(part, -1, tempDir).block())
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 

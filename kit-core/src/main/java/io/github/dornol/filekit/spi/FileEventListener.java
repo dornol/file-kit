@@ -42,6 +42,13 @@ public interface FileEventListener {
      * <p>If storage cleanup itself failed, {@code cause.getSuppressed()}
      * contains the cleanup exception.
      *
+     * <p><b>Not called</b> for failures before content reached storage:
+     * validation, virus scan, quota rejection, or
+     * {@link io.github.dornol.filekit.storage.FileStorage#upload} itself
+     * throwing. Nothing was stored and no metadata exists, so those failures
+     * reach the caller only as the thrown exception; a listener that undoes
+     * bookkeeping here never sees an upload it did not count.
+     *
      * <p><b>metadata is NOT persisted.</b> It is the in-memory instance that
      * would have been saved. Calling {@link FileMetadataRepository#getByKey}
      * with {@code metadata.key()} will throw not-found.

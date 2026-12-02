@@ -827,6 +827,24 @@ class FileUploadServiceTest {
 
         // U11
         @Test
+        void storageUploadFailure_propagates_withoutUploadFailedEvent() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            FileStorageException storageFailure = new FileStorageException(
+                    FileStorageException.UPLOAD_FAILED, "disk full");
+            when(fileStorage.upload(any())).thenThrow(storageFailure);
+
+            FileStorageException thrown = assertThrows(FileStorageException.class,
+                    () -> svc.upload(fileSource, StorageType.LOCAL, "bucket"));
+
+            assertSame(storageFailure, thrown);
+            // Contract: onUploadFailed is only for failures after content was stored
+            verify(listener, never()).onUploadFailed(any(), any());
+            verify(listener, never()).onUploaded(any());
+            verify(metadataRepository, never()).save(any());
+            verify(fileStorage, never()).delete(any());
+        }
+
+        @Test
         void dedupHit_doesNotFireOnUploadFailed() throws IOException {
             byte[] content = "hello".getBytes();
             FileMetadata existing = new FileMetadata("existing-key", "test.txt", 5, "abc123",

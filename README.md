@@ -275,7 +275,7 @@ All internal streams and temporary files are properly closed/deleted on both suc
 - Upload temp files are cleaned up in a `finally` block, even if callbacks or storage operations fail
 - Decryption temp files are deleted if decryption fails (not just on stream close)
 - `DeleteOnCloseInputStream` cleans up the temp file even if opening the stream fails in the constructor
-- WebFlux `FilePartSource` cleans up temp files on `transferTo()` or `Files.size()` failure via `onErrorResume`
+- WebFlux `FilePartSource` enforces `maxSize` while streaming and deletes its temp file on failure or cancellation
 - Range request streams are closed if byte seeking fails
 - Validation streams are closed after media type detection
 

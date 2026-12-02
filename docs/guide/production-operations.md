@@ -21,7 +21,9 @@ unauthenticated demonstration controller.
 - `ClamAvVirusScanner` provides a bounded streaming adapter for ClamAV's
   `INSTREAM` protocol. The example registers it when
   `app.clamav.enabled=true`; configure its host/port and network timeouts
-  through environment variables in the production profile.
+  through environment variables in the production profile. The read timeout
+  also bounds each blocked write, so a wedged daemon that stops reading fails
+  the scan (`ERROR`, upload rejected) instead of hanging the upload thread.
 - Register a real `FileEncryptor` and keep
   `file-kit.encryption-required=true` in production.
 - Enforce allowed media types and image/archive resource limits per endpoint.

@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `FilePartSource` streams `FilePart.content()` itself instead of calling
+  `FilePart.transferTo(Path)`. Custom `FilePart` implementations or mocks must
+  provide `content()`.
 - **Checksum deduplication is now opt-in and disabled by default.** Each
   upload gets its own key, metadata and stored object, so deleting one upload
   no longer deletes the file for everyone who uploaded the same content, and
@@ -27,6 +30,7 @@ All notable changes to this project are documented in this file.
   `video/mp4` must list the specific type.
 
 ### Added
+- `FilePartSource.from(FilePart, long, Path)` to choose the temp directory.
 - `FileUploadService.Builder#deduplication(boolean)` and the
   `file-kit.deduplication-enabled` property (both default `false`).
 - Decompression-bomb protection for image operations: every `ImageIO*`
@@ -70,6 +74,14 @@ All notable changes to this project are documented in this file.
   `RasterFormatException`.
 - `ZipArchiveMetadataExtractor` wraps the `IllegalArgumentException` thrown
   for malformed entry names (e.g. invalid UTF-8) in `ARCHIVE_PROCESSING_FAILED`.
+- `ClamAvVirusScanner` no longer blocks forever when clamd stops reading:
+  the read timeout now also bounds each blocked socket write, after which the
+  scan returns `ERROR` ("write timed out").
+- WebFlux `FilePartSource.from(filePart, maxSize)` counts bytes while
+  streaming and stops as soon as the limit is crossed, instead of writing the
+  whole part to disk first; a declared part `Content-Length` above the limit
+  is rejected without reading. The temp file is now also deleted when the
+  subscription is cancelled (client disconnect), including mid-creation.
 
 ### Build
 - Starter tests now align the Spring Framework runtime to the Spring Boot BOM,
