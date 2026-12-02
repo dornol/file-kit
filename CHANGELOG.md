@@ -119,6 +119,9 @@ All notable changes to this project are documented in this file.
   object is `FILE_NOT_FOUND` (404) instead of `DOWNLOAD_FAILED` (500); the
   local storage directory is configurable (`app.local-storage.base-dir`,
   required in the prod profile) instead of always under the OS temp dir.
+- Example: `TikaFileFormatExtractor` falls back to `bin` for detected types
+  without a registered extension; legacy OLE2 files (`.doc`, `.xls`) failed
+  upload with an `IllegalArgumentException` (500).
 - Example: corrupt image/PDF/archive uploads and detected viruses map to
   422 instead of 500, scanner failures to 503, unsatisfiable ranges to 416.
 - `ClamAvVirusScanner` no longer blocks forever when clamd stops reading:
