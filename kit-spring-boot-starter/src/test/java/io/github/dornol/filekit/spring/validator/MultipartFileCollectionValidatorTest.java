@@ -9,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -104,4 +105,14 @@ class MultipartFileCollectionValidatorTest {
         return file;
     }
 
+
+    @Test
+    void nullElement_failsAsEmpty_notException() throws IOException {
+        List<MultipartFile> files = new ArrayList<>();
+        files.add(mockMultipartFile("a.jpg", new byte[100]));
+        files.add(null);
+
+        assertFalse(validator.isValid(files, context));
+        verify(context).buildConstraintViolationWithTemplate("{file-kit.validation.file-empty}");
+    }
 }

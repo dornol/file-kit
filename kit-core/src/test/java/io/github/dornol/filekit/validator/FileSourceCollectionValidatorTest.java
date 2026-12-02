@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintValidatorContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -106,4 +107,14 @@ class FileSourceCollectionValidatorTest {
         assertFalse(validator.isValidationNotRequired(files));
     }
 
+
+    @Test
+    void nullElement_failsAsEmpty_notException() {
+        List<FileSource> files = new ArrayList<>();
+        files.add(new TestFileSource("a.jpg", new byte[100]));
+        files.add(null);
+
+        assertFalse(validator.isValid(files, context));
+        verify(context).buildConstraintViolationWithTemplate("{file-kit.validation.file-empty}");
+    }
 }

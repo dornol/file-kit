@@ -63,6 +63,7 @@ public class MultipartFileCollectionValidator extends AbstractMultipartFileValid
     }
 
     private static List<FileSource> toSources(Collection<MultipartFile> files) {
-        return files.stream().<FileSource>map(MultipartFileSource::new).toList();
+        return files.stream().<FileSource>map(f -> f == null ? null : new MultipartFileSource(f))
+                .toList(); // keeps nulls; isAnyFileEmpty reports them as FILE_EMPTY
     }
 }

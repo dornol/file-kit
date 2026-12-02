@@ -36,6 +36,11 @@ public class S3FileStorage implements FileStorage, StorageHealthCheck {
         return StorageType.S3;
     }
 
+    /**
+     * Probes the backend with {@code ListBuckets}. Credentials scoped to a
+     * single bucket usually lack {@code s3:ListAllMyBuckets}; grant it, or
+     * replace this with a {@code HeadBucket} call on your bucket.
+     */
     @Override
     public void check() {
         try {

@@ -112,6 +112,9 @@ All notable changes to this project are documented in this file.
   headers on which ImageIO readers throw unchecked exceptions (found by
   fuzzing: `NegativeArraySizeException` for BMP, `IndexOutOfBoundsException`
   for GIF) instead of letting them escape validation.
+- Array/collection validators (`FileSource[]`, `Collection<FileSource>`,
+  `MultipartFile[]`, `Collection<MultipartFile>`) report a `null` element as
+  `FILE_EMPTY` instead of throwing `NullPointerException`.
 - `MediaTypeValidator` compares the detected type with the allow-list
   case-insensitively, as it already did for the extension check.
 - Example: the S3 presigner now uses path-style access like the client

@@ -24,6 +24,9 @@ unauthenticated demonstration controller.
   through environment variables in the production profile. The read timeout
   also bounds each blocked write, so a wedged daemon that stops reading fails
   the scan (`ERROR`, upload rejected) instead of hanging the upload thread.
+- The example S3 health check calls `ListBuckets`, which needs
+  `s3:ListAllMyBuckets`. With least-privilege credentials scoped to one
+  bucket, grant that permission or switch the check to `HeadBucket`.
 - Register a real `FileEncryptor` and keep
   `file-kit.encryption-required=true` in production.
 - Enforce allowed media types and image/archive resource limits per endpoint.
