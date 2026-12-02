@@ -2,6 +2,8 @@ package io.github.dornol.filekit.example.config;
 
 import io.github.dornol.filekit.storage.FileStorageException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -52,5 +54,39 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).containsEntry("message", "File operation failed");
         assertThat(response.getBody()).doesNotContainValue("backend details");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            FileStorageException.IMAGE_PROCESSING_FAILED,
+            FileStorageException.PDF_PROCESSING_FAILED,
+            FileStorageException.ARCHIVE_PROCESSING_FAILED,
+            FileStorageException.VIRUS_DETECTED
+    })
+    void unacceptableUploadContent_mapsTo422_asClientError(String messageKey) {
+        ResponseEntity<Map<String, Object>> response = handler.handleFileStorage(
+                new FileStorageException(messageKey, "decoder internals"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(response.getBody()).containsEntry("message", "File request is invalid");
+        assertThat(response.getBody()).doesNotContainValue("decoder internals");
+    }
+
+    @Test
+    void rangeNotSatisfiable_mapsTo416() {
+        ResponseEntity<Map<String, Object>> response = handler.handleFileStorage(
+                new FileStorageException(FileStorageException.RANGE_NOT_SATISFIABLE, "bytes=999-"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE);
+    }
+
+    @Test
+    void virusScanError_mapsTo503_withGenericMessage() {
+        ResponseEntity<Map<String, Object>> response = handler.handleFileStorage(
+                new FileStorageException(FileStorageException.VIRUS_SCAN_ERROR, "clamd at 10.0.0.5 refused"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody()).containsEntry("message", "File operation failed");
+        assertThat(response.getBody()).doesNotContainValue("clamd at 10.0.0.5 refused");
     }
 }

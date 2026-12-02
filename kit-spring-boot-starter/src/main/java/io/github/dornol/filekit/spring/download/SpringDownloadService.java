@@ -10,11 +10,13 @@ import io.github.dornol.filekit.spring.storage.SpringFileStorage;
 import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileStorageResolver;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.Objects;
 
 /**
@@ -29,6 +31,7 @@ public class SpringDownloadService {
     private final FileMetadataRepository metadataRepository;
     private final FileStorageResolver storageResolver;
     private final FileEncryptor fileEncryptor;
+    private final @Nullable Path tempDirectory;
 
     /**
      * Creates a builder with the two required dependencies.
@@ -46,6 +49,7 @@ public class SpringDownloadService {
         this.metadataRepository = Objects.requireNonNull(b.metadataRepository, "metadataRepository");
         this.storageResolver = Objects.requireNonNull(b.storageResolver, "storageResolver");
         this.fileEncryptor = Objects.requireNonNull(b.fileEncryptor, "fileEncryptor");
+        this.tempDirectory = b.tempDirectory;
     }
 
     public static final class Builder {
@@ -53,6 +57,7 @@ public class SpringDownloadService {
         private final FileMetadataRepository metadataRepository;
         private final FileStorageResolver storageResolver;
         private FileEncryptor fileEncryptor = new NoOpFileEncryptor();
+        private @Nullable Path tempDirectory;
 
         private Builder(FileMetadataRepository metadataRepository,
                         FileStorageResolver storageResolver) {
@@ -63,6 +68,17 @@ public class SpringDownloadService {
         /** @param fileEncryptor encryptor for at-rest decryption */
         public Builder fileEncryptor(FileEncryptor fileEncryptor) {
             this.fileEncryptor = fileEncryptor;
+            return this;
+        }
+
+        /**
+         * Directory for decryption temp files ({@code null}: system default).
+         * Same as {@code FileDownloadService.Builder#tempDirectory}.
+         *
+         * @since 0.2.4
+         */
+        public Builder tempDirectory(@Nullable Path tempDirectory) {
+            this.tempDirectory = tempDirectory;
             return this;
         }
 
@@ -105,7 +121,7 @@ public class SpringDownloadService {
     }
 
     private InputStream decryptToStream(InputStream encryptedContent) {
-        return DecryptionHelper.decryptToStream(encryptedContent, fileEncryptor);
+        return DecryptionHelper.decryptToStream(encryptedContent, fileEncryptor, tempDirectory);
     }
 
 }

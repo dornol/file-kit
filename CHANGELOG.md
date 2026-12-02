@@ -30,6 +30,10 @@ All notable changes to this project are documented in this file.
   `video/mp4` must list the specific type.
 
 ### Added
+- `file-kit.temp-directory` property, applied to upload, download, copy/move,
+  `SpringDownloadService` and WebFlux uploads; startup fails if the directory
+  is missing or not writable. `SpringDownloadService.Builder#tempDirectory` and
+  a `ReactiveFileUploadService` constructor taking a temp directory.
 - `FilePartSource.from(FilePart, long, Path)` to choose the temp directory.
 - `FileUploadService.Builder#deduplication(boolean)` and the
   `file-kit.deduplication-enabled` property (both default `false`).
@@ -74,6 +78,18 @@ All notable changes to this project are documented in this file.
   `RasterFormatException`.
 - `ZipArchiveMetadataExtractor` wraps the `IllegalArgumentException` thrown
   for malformed entry names (e.g. invalid UTF-8) in `ARCHIVE_PROCESSING_FAILED`.
+- Copy/move quota checks use the stored object size, as upload does, instead
+  of the plaintext size from metadata (encrypted objects are larger).
+- `LocalFileStorage` reports path-traversal rejections on load, delete and
+  `resolveUri` with `DOWNLOAD_FAILED` / `DELETE_FAILED` instead of
+  `UPLOAD_FAILED`.
+- `InMemoryFileStorage` keeps the cause of upload read failures and reports a
+  missing object as `FILE_NOT_FOUND` (was `DOWNLOAD_FAILED`), like
+  `LocalFileStorage`.
+- `Content-Disposition` `filename*` percent-encodes `*`, which RFC 5987 does
+  not allow unencoded.
+- Example: corrupt image/PDF/archive uploads and detected viruses map to
+  422 instead of 500, scanner failures to 503, unsatisfiable ranges to 416.
 - `ClamAvVirusScanner` no longer blocks forever when clamd stops reading:
   the read timeout now also bounds each blocked socket write, after which the
   scan returns `ERROR` ("write timed out").

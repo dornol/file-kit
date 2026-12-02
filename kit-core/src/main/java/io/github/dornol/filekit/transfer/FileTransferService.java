@@ -241,10 +241,6 @@ public class FileTransferService extends AbstractFileOperationService {
     }
 
     private FileMetadata doCopy(FileMetadata source, Enum<?> targetStorageType, String targetBucket) {
-        if (quotaChecker != null) {
-            quotaChecker.check(targetStorageType, targetBucket, source.size());
-        }
-
         FileStorage sourceStorage = resolveStorage(source);
         FileStorage targetStorage = storageResolver.resolve(targetStorageType);
 
@@ -257,6 +253,12 @@ public class FileTransferService extends AbstractFileOperationService {
                 Files.copy(content, tempFile.path(), StandardCopyOption.REPLACE_EXISTING);
             }
             long actualSize = Files.size(tempFile.path());
+
+            // Quota uses the stored size, as upload does: with encryption the
+            // stored object is larger than the plaintext size in metadata.
+            if (quotaChecker != null) {
+                quotaChecker.check(targetStorageType, targetBucket, actualSize);
+            }
 
             try (InputStream buffered = Files.newInputStream(tempFile.path())) {
                 FileUploadCommand command = new FileUploadCommand(

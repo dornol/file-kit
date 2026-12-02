@@ -13,6 +13,7 @@ import io.github.dornol.filekit.storage.FileStorageResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -22,6 +23,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -175,6 +180,52 @@ class SpringDownloadServiceTest {
             try (InputStream is = result.getInputStream()) {
                 byte[] decrypted = is.readAllBytes();
                 assertThat(decrypted).isEqualTo("temp".getBytes());
+            }
+        }
+
+        @Test
+        void tempDirectory_decryptionBufferCreatedThereAndRemovedOnClose(@TempDir Path dir) throws IOException {
+            SpringDownloadService svc = SpringDownloadService.builder(metadataRepository, storageResolver)
+                    .fileEncryptor(xorEncryptor).tempDirectory(dir).build();
+            FileStorage plainStorage = mock(FileStorage.class);
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(plainStorage);
+            when(plainStorage.load(metadata)).thenReturn(new ByteArrayInputStream(xorBytes("hello".getBytes())));
+
+            Resource result = svc.loadResource("file-key");
+            try (InputStream is = result.getInputStream()) {
+                assertThat(countFiles(dir)).isEqualTo(1);
+                assertThat(is.readAllBytes()).isEqualTo("hello".getBytes());
+            }
+
+            assertThat(countFiles(dir)).isZero();
+        }
+
+        @Test
+        void tempDirectory_decryptionFailure_leavesNoFile(@TempDir Path dir) {
+            FileEncryptor failing = new FileEncryptor() {
+                @Override public void encrypt(InputStream plainInput, OutputStream cipherOutput) {}
+                @Override public void decrypt(InputStream cipherInput, OutputStream plainOutput) throws IOException {
+                    plainOutput.write(1);
+                    throw new IOException("bad key");
+                }
+            };
+            SpringDownloadService svc = SpringDownloadService.builder(metadataRepository, storageResolver)
+                    .fileEncryptor(failing).tempDirectory(dir).build();
+            FileStorage plainStorage = mock(FileStorage.class);
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(plainStorage);
+            when(plainStorage.load(metadata)).thenReturn(new ByteArrayInputStream(new byte[]{1}));
+
+            assertThatThrownBy(() -> svc.loadResource("file-key")).isInstanceOf(FileStorageException.class);
+            assertThat(countFiles(dir)).isZero();
+        }
+
+        private long countFiles(Path dir) {
+            try (Stream<Path> files = Files.list(dir)) {
+                return files.count();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         }
 

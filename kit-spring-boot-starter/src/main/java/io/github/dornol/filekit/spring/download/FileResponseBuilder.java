@@ -316,8 +316,11 @@ public final class FileResponseBuilder {
         String fallback = filename.replaceAll("[^\\x20-\\x7E]", "_");
         // Escape backslashes and double quotes per RFC 6266 / RFC 2616 quoted-string
         String escapedFallback = fallback.replace("\\", "\\\\").replace("\"", "\\\"");
+        // RFC 5987 ext-value: URLEncoder leaves '*' as-is, but '*' is not an
+        // attr-char (it marks the extended parameter name), so encode it too.
         String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8)
-                .replace("+", "%20");
+                .replace("+", "%20")
+                .replace("*", "%2A");
 
         return String.format(Locale.ROOT,
                 "%s; filename=\"%s\"; filename*=UTF-8''%s",

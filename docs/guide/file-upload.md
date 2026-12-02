@@ -118,6 +118,7 @@ file-kit:
   max-presigned-expiration: 24h          # maximum pre-signed URL lifetime (default: no limit)
   image-max-pixels: 100000000            # image operations reject larger images before decoding (default: 100 MP)
   deduplication-enabled: false           # reuse existing files with the same checksum (default: false — see "Checksum deduplication")
+  temp-directory: /var/lib/app/file-kit-tmp  # temp files for upload/encryption/decryption/copy/WebFlux parts (default: system temp; must exist)
 ```
 
 ## Validation rules

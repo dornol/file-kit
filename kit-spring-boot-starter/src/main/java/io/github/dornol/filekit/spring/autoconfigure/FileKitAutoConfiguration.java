@@ -47,6 +47,7 @@ import io.github.dornol.filekit.upload.FileUploadService;
 import io.github.dornol.filekit.validator.DefaultMediaTypeDetector;
 import io.github.dornol.filekit.validator.FileValidationHelper;
 import io.github.dornol.filekit.validator.MediaTypeDetector;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,6 +60,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.ClassUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -203,6 +206,7 @@ public class FileKitAutoConfiguration {
                 .quotaChecker(quotaChecker)
                 .eventPublisher(eventPublisher)
                 .deduplication(deduplication)
+                .tempDirectory(tempDirectory(properties))
                 .build();
     }
 
@@ -215,7 +219,8 @@ public class FileKitAutoConfiguration {
     @ConditionalOnBean(FileUploadService.class)
     public ReactiveFileUploadService reactiveFileUploadService(FileUploadService fileUploadService,
                                                                FileKitProperties properties) {
-        return new ReactiveFileUploadService(fileUploadService, properties.getMaxUploadSize());
+        return new ReactiveFileUploadService(fileUploadService, properties.getMaxUploadSize(),
+                tempDirectory(properties));
     }
 
     @Bean
@@ -232,7 +237,8 @@ public class FileKitAutoConfiguration {
                 properties.getMaxPresignedExpiration());
         FileDownloadService.Builder builder = FileDownloadService.builder(metadataRepository, storageResolver)
                 .fileEncryptor(fileEncryptor)
-                .eventPublisher(eventPublisher);
+                .eventPublisher(eventPublisher)
+                .tempDirectory(tempDirectory(properties));
         if (properties.isVerifyChecksumOnDownload()) {
             builder.checksumCalculator(checksumCalculator);
         }
@@ -270,10 +276,12 @@ public class FileKitAutoConfiguration {
     @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
     public SpringDownloadService springDownloadService(FileMetadataRepository metadataRepository,
                                                        FileStorageResolver storageResolver,
-                                                       FileEncryptor fileEncryptor) {
+                                                       FileEncryptor fileEncryptor,
+                                                       FileKitProperties properties) {
         log.info("Registering SpringDownloadService");
         return SpringDownloadService.builder(metadataRepository, storageResolver)
                 .fileEncryptor(fileEncryptor)
+                .tempDirectory(tempDirectory(properties))
                 .build();
     }
 
@@ -346,13 +354,25 @@ public class FileKitAutoConfiguration {
     public FileTransferService fileTransferService(FileMetadataRepository metadataRepository,
                                                     FileStorageResolver storageResolver,
                                                     ObjectProvider<QuotaChecker> quotaCheckerProvider,
-                                                    FileEventPublisher eventPublisher) {
+                                                    FileEventPublisher eventPublisher,
+                                                    FileKitProperties properties) {
         QuotaChecker quotaChecker = quotaCheckerProvider.getIfAvailable();
         log.info("Registering FileTransferService (quota={})", quotaChecker != null ? "enabled" : "none");
         return FileTransferService.builder(metadataRepository, storageResolver)
                 .quotaChecker(quotaChecker)
                 .eventPublisher(eventPublisher)
+                .tempDirectory(tempDirectory(properties))
                 .build();
+    }
+
+    /** The configured temp directory, checked at startup rather than on the first upload. */
+    private static @Nullable Path tempDirectory(FileKitProperties properties) {
+        Path dir = properties.getTempDirectory();
+        if (dir != null && (!Files.isDirectory(dir) || !Files.isWritable(dir))) {
+            throw new IllegalStateException(
+                    "file-kit.temp-directory must be an existing, writable directory: " + dir);
+        }
+        return dir;
     }
 
     @Configuration

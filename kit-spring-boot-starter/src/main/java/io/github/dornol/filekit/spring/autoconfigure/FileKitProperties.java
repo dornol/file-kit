@@ -4,6 +4,7 @@ import io.github.dornol.filekit.image.ImageIOLimits;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.nio.file.Path;
 import java.time.Duration;
 
 /**
@@ -59,6 +60,13 @@ public class FileKitProperties {
      */
     private boolean deduplicationEnabled = false;
 
+    /**
+     * Directory for temporary files (upload buffering, encryption, decryption,
+     * copy/move, WebFlux parts). Unset uses the system temp directory. Use a
+     * bounded, private filesystem in production. Must exist and be writable.
+     */
+    private @Nullable Path tempDirectory;
+
     public long getMaxUploadSize() {
         return maxUploadSize;
     }
@@ -102,6 +110,12 @@ public class FileKitProperties {
 
     public void setImageMaxPixels(long imageMaxPixels) {
         this.imageMaxPixels = ImageIOLimits.requirePositive(imageMaxPixels);
+    }
+
+    public @Nullable Path getTempDirectory() { return tempDirectory; }
+
+    public void setTempDirectory(@Nullable Path tempDirectory) {
+        this.tempDirectory = tempDirectory;
     }
 
     public boolean isDeduplicationEnabled() { return deduplicationEnabled; }

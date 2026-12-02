@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
@@ -250,6 +251,36 @@ class FileResponseBuilderTest {
 
             String cd = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
             assertThat(cd).doesNotContain("\t");
+        }
+
+        private String dispositionFor(String name) {
+            FileMetadata file = new FileMetadata(
+                    "key", name, 100, "chk",
+                    new FileFormat("application/pdf", "pdf", "application"),
+                    new FileLocation("bucket", "key.pdf", S.LOCAL));
+            return FileResponseBuilder.download(file).body("data")
+                    .getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        }
+
+        private static String extValue(String disposition) {
+            return disposition.substring(disposition.indexOf("filename*=UTF-8''") + "filename*=UTF-8''".length());
+        }
+
+        @Test
+        void asterisk_percentEncodedInExtValue() {
+            String cd = dispositionFor("a*b.pdf");
+
+            assertThat(extValue(cd)).isEqualTo("a%2Ab.pdf");
+            assertThat(cd).contains("filename=\"a*b.pdf\""); // quoted fallback may keep it
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a*b.pdf", "보고서 (최종)*.pdf", "x'y\"z;.pdf", "100% done~!.pdf", "a+b=c&d.pdf"})
+        void extValue_containsOnlyRfc5987AttrCharsOrPctEncoded(String name) {
+            String value = extValue(dispositionFor(name));
+
+            assertThat(value).matches("([A-Za-z0-9!#$&+\\-.^_`|~]|%[0-9A-F]{2})+");
+            assertThat(URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8)).isEqualTo(name);
         }
 
         @Test

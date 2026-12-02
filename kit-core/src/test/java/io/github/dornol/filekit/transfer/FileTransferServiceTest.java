@@ -436,7 +436,7 @@ class FileTransferServiceTest {
 
         @Test
         void copy_quotaExceeded_throwsBeforeUpload() {
-            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            setupCopyMocks();
             doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
                     .when(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
 
@@ -448,7 +448,7 @@ class FileTransferServiceTest {
 
         @Test
         void move_quotaExceeded_throwsBeforeUpload() {
-            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            setupCopyMocks();
             doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
                     .when(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
 
@@ -467,6 +467,36 @@ class FileTransferServiceTest {
             assertNotNull(copied);
             verify(quotaChecker).check(StorageType.S3, "target-bucket", 5L);
             verify(metadataRepository).save(any());
+        }
+
+        @Test
+        void copy_quotaUsesStoredSize_notMetadataSize() {
+            setupCopyMocks();
+            // Stored object (e.g. encrypted: IV + ciphertext + tag) is larger than metadata.size()
+            byte[] stored = new byte[33];
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream(stored));
+
+            FileMetadata copied = serviceWithQuota.copy("source-key", StorageType.S3, "target-bucket");
+
+            verify(quotaChecker).check(StorageType.S3, "target-bucket", 33L);
+            verify(quotaChecker, never()).check(StorageType.S3, "target-bucket", 5L);
+            // metadata keeps the plaintext size
+            assertEquals(5L, copied.size());
+        }
+
+        @Test
+        void copy_storedSizeOverQuota_rejectedEvenIfPlaintextFits() {
+            setupCopyMocks();
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream(new byte[33]));
+            doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
+                    .when(quotaChecker).check(StorageType.S3, "target-bucket", 33L);
+
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> serviceWithQuota.copy("source-key", StorageType.S3, "target-bucket"));
+
+            assertEquals(FileStorageException.QUOTA_EXCEEDED, ex.getMessageKey());
+            verify(targetStorage, never()).upload(any());
+            verify(metadataRepository, never()).save(any());
         }
 
         @Test

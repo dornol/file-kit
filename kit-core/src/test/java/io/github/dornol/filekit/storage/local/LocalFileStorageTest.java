@@ -325,4 +325,46 @@ class LocalFileStorageTest {
         storage.delete(metadata);
     }
 
+
+    // ── Error keys match the operation ──────────────────────────────
+
+    /**
+     * Object keys with ".." segments are rejected by FileLocation itself, but a
+     * bucket named ".." passes BucketNameValidator; the storage must catch it.
+     */
+    private static FileMetadata escaping() {
+        return new FileMetadata("k", "f.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("..", "escape.txt", StorageType.LOCAL));
+    }
+
+    @Test
+    void load_pathTraversal_usesDownloadFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.load(escaping()));
+        assertEquals(FileStorageException.DOWNLOAD_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void delete_pathTraversal_usesDeleteFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.delete(escaping()));
+        assertEquals(FileStorageException.DELETE_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void resolveUri_pathTraversal_usesDownloadFailed() {
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.resolveUri(escaping()));
+        assertEquals(FileStorageException.DOWNLOAD_FAILED, ex.getMessageKey());
+    }
+
+    @Test
+    void delete_pathTraversal_doesNotTouchFileOutsideBase() throws IOException {
+        Path outside = tempDir.getParent().resolve("escape.txt");
+        Files.writeString(outside, "keep");
+        try {
+            assertThrows(FileStorageException.class, () -> storage.delete(escaping()));
+            assertTrue(Files.exists(outside));
+        } finally {
+            Files.deleteIfExists(outside);
+        }
+    }
 }

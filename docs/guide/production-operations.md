@@ -27,7 +27,9 @@ unauthenticated demonstration controller.
 - Register a real `FileEncryptor` and keep
   `file-kit.encryption-required=true` in production.
 - Enforce allowed media types and image/archive resource limits per endpoint.
-- Keep temporary upload storage on a bounded, private filesystem.
+- Keep temporary upload storage on a bounded, private filesystem: set
+  `file-kit.temp-directory` (used by upload, download decryption, copy/move
+  and WebFlux part buffering; startup fails if it is missing or read-only).
 
 ## Metadata and object consistency
 

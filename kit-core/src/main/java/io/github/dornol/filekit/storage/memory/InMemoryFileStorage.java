@@ -54,7 +54,7 @@ public class InMemoryFileStorage implements FileStorage {
             store.put(buildStoreKey(command.bucket(), objectKey), command.content().readAllBytes());
         } catch (IOException e) {
             throw new FileStorageException(FileStorageException.UPLOAD_FAILED,
-                    "Failed to read upload content");
+                    "Failed to read upload content", e);
         }
         return new FileLocation(command.bucket(), objectKey, storageType);
     }
@@ -69,7 +69,8 @@ public class InMemoryFileStorage implements FileStorage {
         String storeKey = buildStoreKey(metadata);
         byte[] data = store.get(storeKey);
         if (data == null) {
-            throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
+            // Same key as LocalFileStorage for a missing object
+            throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
                     "File not found in memory store: " + storeKey);
         }
         return new ByteArrayInputStream(data);
