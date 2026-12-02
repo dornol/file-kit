@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Security
+- Media type validation could be bypassed by renaming a file. When content
+  matched no signature, `DefaultMediaTypeDetector` fell back to the filename,
+  so an executable named `evil.png` (or `evil.pdf`, `evil.jpg`) was detected
+  as `image/png` and passed `@ValidFile`/`@ValidMultipartFile` allow-lists and
+  the extension check. With content supplied, the filename is no longer
+  trusted for formats that carry a signature (PNG, JPEG, GIF, BMP, WebP, PDF,
+  ZIP, OGG, Zstandard, MP4/HEIC/AVIF family): such content is reported as
+  `application/octet-stream`. `TikaMediaTypeDetector` had the same gap for
+  unrecognized content (e.g. random bytes named `x.png`) and now applies the
+  same rule using Tika's magic registry. Signature-less text formats (txt, csv,
+  html, ...) still fall back to the name. Files of signature formats that do
+  not start with their signature (e.g. a PDF with leading junk) are now
+  rejected by the default detector; use Tika for those.
+
 ### Changed
 - `BucketNameValidator` (used by `FileLocation` and `FileUploadCommand`)
   rejects bucket names made only of dots (`.`, `..`, `...`). They matched the

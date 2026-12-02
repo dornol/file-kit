@@ -82,7 +82,7 @@ The starter auto-registers a `MediaTypeDetector` with this priority:
 
 For production, Apache Tika is recommended for accurate detection.
 
-`DefaultMediaTypeDetector` runs a magic-byte sniff **before** the JDK probes. Covers: PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP (structurally checked, so text starting with "BM" is not BMP), WebP, OGG, Zstandard, and ISO base media by `ftyp` brand: MP4 (`video/mp4`), HEIC/HEIF (`image/heic`, `image/heif`), AVIF (`image/avif`), M4A (`audio/mp4`), M4V (`video/x-m4v`), QuickTime (`video/quicktime`), 3GPP (`video/3gpp`). No extra dependencies.
+`DefaultMediaTypeDetector` runs a magic-byte sniff **before** the JDK probes. Covers: PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP (structurally checked, so text starting with "BM" is not BMP), WebP, OGG, Zstandard, and ISO base media by `ftyp` brand: MP4 (`video/mp4`), HEIC/HEIF (`image/heic`, `image/heif`), AVIF (`image/avif`), M4A (`audio/mp4`), M4V (`video/x-m4v`), QuickTime (`video/quicktime`), 3GPP (`video/3gpp`). No extra dependencies. When content is supplied, the filename never vouches for a format that has a signature: an executable named `x.png` is `application/octet-stream`, not `image/png` (since 0.2.4). Text formats without a signature (txt, csv, html) still fall back to the filename.
 
 ## Related
 

@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -54,7 +55,25 @@ final class MagicByteMatcher {
             new Signature(0, new byte[]{0x28, (byte) 0xB5, 0x2F, (byte) 0xFD}, "application/zstd")
     );
 
+    /**
+     * Every type {@link #match} can report. Content of these formats always
+     * starts with its signature, so a filename claiming one of them is not
+     * evidence when the content lacks it.
+     */
+    private static final Set<String> SIGNATURE_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/gif", "application/pdf", "application/zip",
+            "audio/ogg", "application/zstd", "image/webp", "image/bmp",
+            "image/heic", "image/heic-sequence", "image/heif", "image/heif-sequence", "image/avif",
+            "audio/mp4", "video/x-m4v", "video/quicktime", "video/3gpp", "video/3gpp2", "video/mp4");
+
     private MagicByteMatcher() {}
+
+    /**
+     * Whether {@code mimeType} is a format this matcher recognizes by signature.
+     */
+    static boolean hasSignature(String mimeType) {
+        return SIGNATURE_TYPES.contains(mimeType.toLowerCase(Locale.ROOT));
+    }
 
     /**
      * Attempts to identify the media type from the first {@code headerLen}

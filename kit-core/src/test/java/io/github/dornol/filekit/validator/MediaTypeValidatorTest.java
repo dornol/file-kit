@@ -118,4 +118,36 @@ class MediaTypeValidatorTest {
         TestFileSource file = new TestFileSource("a.jpg", "c".getBytes());
         assertThrows(NullPointerException.class, () -> validator.validate(file, null));
     }
+
+    // ── End to end with the default detector: disguised executables ──
+
+    @Test
+    void defaultDetector_exeRenamedPng_rejected() {
+        byte[] exe = new byte[64];
+        exe[0] = 'M';
+        exe[1] = 'Z';
+        MediaTypeValidator real = new MediaTypeValidator(new DefaultMediaTypeDetector());
+
+        String result = real.validate(new TestFileSource("evil.png", exe), allowed);
+
+        assertEquals(ValidationMessageKeys.UNSUPPORTED_MEDIA_TYPE, result);
+    }
+
+    @Test
+    void defaultDetector_elfRenamedPdf_rejected() {
+        byte[] elf = {0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        MediaTypeValidator real = new MediaTypeValidator(new DefaultMediaTypeDetector());
+
+        String result = real.validate(new TestFileSource("report.pdf", elf), Set.of(TestMediaType.PDF));
+
+        assertEquals(ValidationMessageKeys.UNSUPPORTED_MEDIA_TYPE, result);
+    }
+
+    @Test
+    void defaultDetector_realJpeg_accepted() {
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0};
+        MediaTypeValidator real = new MediaTypeValidator(new DefaultMediaTypeDetector());
+
+        assertNull(real.validate(new TestFileSource("photo.jpg", jpeg), allowed));
+    }
 }
