@@ -12,6 +12,7 @@ import java.nio.file.Path;
  * with hash-prefixed directory layout as a Spring bean.
  */
 @Component
+// dornguard-ignore java.fully-qualified-type -- this class shares its simple name with the library type io.github.dornol.filekit.storage.local.LocalFileStorage, so the superclass must be qualified
 public class LocalFileStorage extends io.github.dornol.filekit.storage.local.LocalFileStorage {
 
     /**

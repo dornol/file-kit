@@ -2,10 +2,14 @@ package io.github.dornol.filekit.image;
 
 import io.github.dornol.filekit.storage.FileStorageException;
 
-import java.awt.*;
+import java.awt.AlphaComposite;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.util.Objects;
 
 /**
  * Default {@link ImageWatermarker} implementation using Java Graphics2D and ImageIO.

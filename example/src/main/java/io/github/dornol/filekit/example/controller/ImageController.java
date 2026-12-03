@@ -16,8 +16,7 @@ import io.github.dornol.filekit.image.ThumbnailOption;
 import io.github.dornol.filekit.image.WatermarkOption;
 import io.github.dornol.filekit.image.WatermarkPosition;
 import io.github.dornol.filekit.image.WatermarkResult;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
+import io.github.dornol.filekit.spring.download.FileResponseBuilder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -152,7 +151,7 @@ public class ImageController {
             default -> "application/octet-stream";
         };
 
-        return io.github.dornol.filekit.spring.download.FileResponseBuilder.inline(filename)
+        return FileResponseBuilder.inline(filename)
                 .contentType(mediaType)
                 .contentLength(data.length)
                 .toResponseBuilder()

@@ -147,7 +147,10 @@ public final class SignedUrlSigner {
         try {
             actual = DEC.decode(sigBase64);
         } catch (IllegalArgumentException e) {
-            throw new SignedUrlInvalidSignatureException("malformed signature");
+            SignedUrlInvalidSignatureException malformed =
+                    new SignedUrlInvalidSignatureException("malformed signature");
+            malformed.initCause(e);
+            throw malformed;
         }
         if (!MessageDigest.isEqual(expected, actual)) {
             throw new SignedUrlInvalidSignatureException("signature mismatch");

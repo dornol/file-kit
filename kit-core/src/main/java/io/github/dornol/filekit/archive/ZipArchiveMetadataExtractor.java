@@ -4,6 +4,7 @@ import io.github.dornol.filekit.storage.FileStorageException;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,7 @@ public class ZipArchiveMetadataExtractor implements ArchiveMetadataExtractor {
      * The caller remains responsible for closing the supplied stream.
      */
     @Override
-    public ArchiveMetadata extract(java.io.InputStream archiveStream) {
+    public ArchiveMetadata extract(InputStream archiveStream) {
         try {
             ZipInputStream zis = new ZipInputStream(archiveStream);
             List<ArchiveEntry> entries = new ArrayList<>();

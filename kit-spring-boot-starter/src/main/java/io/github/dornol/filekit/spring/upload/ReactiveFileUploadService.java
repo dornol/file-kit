@@ -6,6 +6,7 @@ import io.github.dornol.filekit.upload.FileUploadService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -65,7 +66,7 @@ public final class ReactiveFileUploadService {
                 .flatMap(source -> Mono.using(
                         () -> source,
                         value -> Mono.fromCallable(() -> delegate.upload(value, storageType, bucket))
-                                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()),
+                                .subscribeOn(Schedulers.boundedElastic()),
                         value -> closeQuietly(value)
                 ));
     }
