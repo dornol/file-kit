@@ -87,6 +87,15 @@ All notable changes to this project are documented in this file.
   `FileStorageException.IMAGE_TOO_LARGE` (`file-kit.image.too-large`) before
   decoding. Default `ImageIOLimits.DEFAULT_MAX_PIXELS` (100 MP); configurable
   per operation via new constructors or `file-kit.image-max-pixels`.
+- HTTP conditional requests in `FileResponseBuilder`: `eTag`, `lastModified`,
+  `ifNoneMatch`, `ifModifiedSince`, `ifRange`, `requestHeaders(HttpHeaders)`
+  (reads `Range` and the conditional headers at once) and `isNotModified()`.
+  A matching `If-None-Match`/`If-Modified-Since` gets `304 Not Modified`
+  (the passed body is closed); a `Range` whose `If-Range` no longer matches
+  gets the full `200` response instead of a part of other content. The
+  `download(FileMetadata)`/`inline(FileMetadata)` factories now send a strong
+  `ETag` from the checksum on `200`/`206`/`304` responses (`eTag(null)`
+  removes it).
 
 ### Fixed
 - With deduplication enabled, if saving the metadata failed and the follow-up

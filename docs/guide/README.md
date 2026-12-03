@@ -5,7 +5,7 @@ Topic-focused references. Each page = one concern.
 ## Spring Boot usage
 
 - [file-upload.md](file-upload.md) — `@ValidMultipartFile` annotation, image dimension checks, WebFlux `FilePart` support, `application.yml` config.
-- [download.md](download.md) — `FileUploadService` / `FileDownloadService` / `FileDeleteService` flow, virus scanning, transactional callback, range requests (HTTP 206), pre-signed URLs, `FileResponseBuilder`, MVC + WebFlux controller examples.
+- [download.md](download.md) — `FileUploadService` / `FileDownloadService` / `FileDeleteService` flow, virus scanning, transactional callback, range requests (HTTP 206), conditional requests (ETag / 304), pre-signed URLs, `FileResponseBuilder`, MVC + WebFlux controller examples.
 - [batch-operations.md](batch-operations.md) — batch upload / delete, file copy / move (single + batch), ZIP archive listing, file existence, rename.
 
 ## Storage

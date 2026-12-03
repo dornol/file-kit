@@ -18,6 +18,10 @@ import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -38,7 +42,30 @@ import java.util.Objects;
  * return FileResponseBuilder.inline(metadata)
  *         .range(rangeHeaderValue)
  *         .body(resource);
+ *
+ * // Conditional requests (304 Not Modified, If-Range) and Range in one call
+ * return FileResponseBuilder.inline(metadata)
+ *         .requestHeaders(requestHeaders)
+ *         .body(resource);
  * }</pre>
+ *
+ * <h2>Conditional requests</h2>
+ *
+ * <p>Since 0.2.4 the {@link FileMetadata} factories set a strong
+ * {@code ETag} from {@link FileMetadata#checksum()} (skipped when the checksum
+ * contains characters an entity tag cannot carry); override it with
+ * {@link #eTag(String)} or remove it with {@code eTag(null)}. A
+ * {@code Last-Modified} header is sent only when set with
+ * {@link #lastModified(Instant)}, since the metadata carries no timestamp.</p>
+ *
+ * <p>With the request's {@code If-None-Match} or {@code If-Modified-Since}
+ * value supplied, a matching request gets {@code 304 Not Modified} without a
+ * body (the given body is closed best-effort). An {@code If-Range} value that
+ * does not match the current validator makes a {@code Range} request get the
+ * full {@code 200} response instead of a stale part. Conditions are evaluated
+ * as RFC 9110 describes for {@code GET} and {@code HEAD}; do not supply them
+ * for other methods. To skip loading content for a {@code 304}, check
+ * {@link #isNotModified()} before opening the file.</p>
  */
 public final class FileResponseBuilder {
 
@@ -48,6 +75,11 @@ public final class FileResponseBuilder {
     private @Nullable Long contentLength;
     private @Nullable Duration cacheDuration;
     private @Nullable String rangeHeaderValue;
+    private @Nullable String eTag;
+    private @Nullable Instant lastModified;
+    private @Nullable String ifNoneMatch;
+    private @Nullable String ifModifiedSince;
+    private @Nullable String ifRange;
 
     private FileResponseBuilder(String filename, FileFetchAction action) {
         Objects.requireNonNull(filename, "filename");
@@ -66,6 +98,7 @@ public final class FileResponseBuilder {
         FileResponseBuilder builder = new FileResponseBuilder(metadata.name(), FileFetchAction.DOWNLOAD);
         builder.contentType = metadata.format().mimeType();
         builder.contentLength = metadata.size();
+        builder.eTag = isValidOpaqueTag(metadata.checksum()) ? quote(metadata.checksum()) : null;
         return builder;
     }
 
@@ -91,6 +124,7 @@ public final class FileResponseBuilder {
         FileResponseBuilder builder = new FileResponseBuilder(metadata.name(), FileFetchAction.INLINE);
         builder.contentType = metadata.format().mimeType();
         builder.contentLength = metadata.size();
+        builder.eTag = isValidOpaqueTag(metadata.checksum()) ? quote(metadata.checksum()) : null;
         return builder;
     }
 
@@ -154,15 +188,184 @@ public final class FileResponseBuilder {
     }
 
     /**
+     * Sets the {@code ETag} response header, used to answer
+     * {@code If-None-Match} and {@code If-Range}.
+     *
+     * <p>Accepts an unquoted value ({@code abc}), a quoted strong tag
+     * ({@code "abc"}) or a weak tag ({@code W/"abc"}); an unquoted value is
+     * sent as a strong tag. {@code null} removes the tag, including the one
+     * the {@link FileMetadata} factories set from the checksum.</p>
+     *
+     * @param eTag the entity tag, or null for none
+     * @return this builder
+     * @throws IllegalArgumentException if the value is not a valid entity tag
+     * @since 0.2.4
+     */
+    public FileResponseBuilder eTag(@Nullable String eTag) {
+        if (eTag == null) {
+            this.eTag = null;
+            return this;
+        }
+        String tag = eTag.startsWith("\"") || eTag.startsWith("W/\"") ? eTag : quote(eTag);
+        List<String> parsed = parseEntityTags(tag);
+        if (parsed == null || parsed.size() != 1) {
+            throw new IllegalArgumentException("Invalid entity tag: " + eTag);
+        }
+        this.eTag = tag;
+        return this;
+    }
+
+    /**
+     * Sets the {@code Last-Modified} response header (sent at second
+     * precision), used to answer {@code If-Modified-Since} and a date-valued
+     * {@code If-Range}.
+     *
+     * @param lastModified the last modification time, or null for none
+     * @return this builder
+     * @since 0.2.4
+     */
+    public FileResponseBuilder lastModified(@Nullable Instant lastModified) {
+        this.lastModified = lastModified == null ? null : lastModified.truncatedTo(ChronoUnit.SECONDS);
+        return this;
+    }
+
+    /**
+     * Sets the request's {@code If-None-Match} header value. When it matches
+     * the {@link #eTag(String) ETag} (weak comparison) or is {@code *}, the
+     * response is {@code 304 Not Modified}.
+     *
+     * @param ifNoneMatch the header value, or null when absent
+     * @return this builder
+     * @since 0.2.4
+     */
+    public FileResponseBuilder ifNoneMatch(@Nullable String ifNoneMatch) {
+        this.ifNoneMatch = ifNoneMatch;
+        return this;
+    }
+
+    /**
+     * Sets the request's {@code If-Modified-Since} header value. When
+     * {@code If-None-Match} is absent and the {@link #lastModified(Instant)
+     * last modification time} is not after this date, the response is
+     * {@code 304 Not Modified}. An invalid date is ignored.
+     *
+     * @param ifModifiedSince the header value (an HTTP-date), or null when absent
+     * @return this builder
+     * @since 0.2.4
+     */
+    public FileResponseBuilder ifModifiedSince(@Nullable String ifModifiedSince) {
+        this.ifModifiedSince = ifModifiedSince;
+        return this;
+    }
+
+    /**
+     * Sets the request's {@code If-Range} header value. The {@link #range(String)
+     * Range} is honoured only when it matches the current validator: an entity
+     * tag must equal the {@link #eTag(String) ETag} by strong comparison, a date
+     * must equal the {@link #lastModified(Instant) last modification time}.
+     * Otherwise the full content is sent with {@code 200}.
+     *
+     * @param ifRange the header value, or null when absent
+     * @return this builder
+     * @since 0.2.4
+     */
+    public FileResponseBuilder ifRange(@Nullable String ifRange) {
+        this.ifRange = ifRange;
+        return this;
+    }
+
+    /**
+     * Reads {@code Range}, {@code If-None-Match}, {@code If-Modified-Since}
+     * and {@code If-Range} from the request headers, replacing values set
+     * before. Works with Spring MVC ({@code @RequestHeader HttpHeaders}) and
+     * WebFlux ({@code request.getHeaders()}).
+     *
+     * @param requestHeaders the request headers
+     * @return this builder
+     * @since 0.2.4
+     */
+    public FileResponseBuilder requestHeaders(HttpHeaders requestHeaders) {
+        Objects.requireNonNull(requestHeaders, "requestHeaders");
+        this.rangeHeaderValue = requestHeaders.getFirst(HttpHeaders.RANGE);
+        // HttpHeaders.get(...) differs between Spring 6 (Object) and 7 (String),
+        // so a call compiled against one fails on the other; forEach does not.
+        List<String> noneMatch = new ArrayList<>();
+        requestHeaders.forEach((name, values) -> {
+            if (HttpHeaders.IF_NONE_MATCH.equalsIgnoreCase(name)) {
+                noneMatch.addAll(values);
+            }
+        });
+        this.ifNoneMatch = noneMatch.isEmpty() ? null : String.join(", ", noneMatch);
+        this.ifModifiedSince = requestHeaders.getFirst(HttpHeaders.IF_MODIFIED_SINCE);
+        this.ifRange = requestHeaders.getFirst(HttpHeaders.IF_RANGE);
+        return this;
+    }
+
+    /**
+     * Returns whether the supplied conditional request headers make this a
+     * {@code 304 Not Modified} response. Check it before loading the file to
+     * avoid opening content that will not be sent.
+     *
+     * @return true if the response is {@code 304 Not Modified}
+     * @since 0.2.4
+     */
+    public boolean isNotModified() {
+        if (ifNoneMatch != null) {
+            if (ifNoneMatch.trim().equals("*")) {
+                return true;
+            }
+            if (eTag == null) {
+                return false;
+            }
+            List<String> tags = parseEntityTags(ifNoneMatch);
+            if (tags == null) {
+                return false;
+            }
+            String current = opaqueTag(eTag);
+            for (String tag : tags) {
+                if (opaqueTag(tag).equals(current)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (ifModifiedSince != null && lastModified != null) {
+            Instant since = parseHttpDate(ifModifiedSince);
+            return since != null && !lastModified.isAfter(since);
+        }
+        return false;
+    }
+
+    private @Nullable String effectiveRange() {
+        if (rangeHeaderValue == null || ifRange == null) {
+            return rangeHeaderValue;
+        }
+        String condition = ifRange.trim();
+        boolean matches;
+        if (condition.startsWith("\"") || condition.startsWith("W/")) {
+            // Strong comparison: a weak tag on either side never matches.
+            matches = eTag != null && !eTag.startsWith("W/") && condition.equals(eTag);
+        } else {
+            Instant date = parseHttpDate(condition);
+            matches = date != null && lastModified != null && date.equals(lastModified);
+        }
+        return matches ? rangeHeaderValue : null;
+    }
+
+    /**
      * Builds the {@link ResponseEntity.BodyBuilder} with all configured headers.
      * Call {@code .body(resource)} on the result to complete the response.
      *
      * @return configured ResponseEntity.BodyBuilder
      */
     public ResponseEntity.BodyBuilder toResponseBuilder() {
-        if (rangeHeaderValue != null && contentLength != null) {
+        if (isNotModified()) {
+            return notModifiedResponse();
+        }
+        String range = effectiveRange();
+        if (range != null && contentLength != null) {
             try {
-                ByteRange byteRange = ByteRange.parse(rangeHeaderValue, contentLength);
+                ByteRange byteRange = ByteRange.parse(range, contentLength);
                 return buildRangeResponse(byteRange);
             } catch (FileStorageException e) {
                 // 416 Range Not Satisfiable
@@ -181,11 +384,27 @@ public final class FileResponseBuilder {
         if (contentLength != null) {
             builder.contentLength(contentLength);
         }
+        applyCacheHeaders(builder);
+
+        return builder;
+    }
+
+    private ResponseEntity.BodyBuilder notModifiedResponse() {
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.NOT_MODIFIED);
+        applyCacheHeaders(builder);
+        return builder;
+    }
+
+    private void applyCacheHeaders(ResponseEntity.BodyBuilder builder) {
+        if (eTag != null) {
+            builder.header(HttpHeaders.ETAG, eTag);
+        }
+        if (lastModified != null) {
+            builder.lastModified(lastModified);
+        }
         if (cacheDuration != null) {
             builder.cacheControl(CacheControl.maxAge(cacheDuration));
         }
-
-        return builder;
     }
 
     private ResponseEntity.BodyBuilder buildRangeResponse(ByteRange byteRange) {
@@ -199,9 +418,7 @@ public final class FileResponseBuilder {
         if (contentType != null) {
             builder.header(HttpHeaders.CONTENT_TYPE, contentType);
         }
-        if (cacheDuration != null) {
-            builder.cacheControl(CacheControl.maxAge(cacheDuration));
-        }
+        applyCacheHeaders(builder);
 
         return builder;
     }
@@ -217,17 +434,23 @@ public final class FileResponseBuilder {
      * <b>without a body</b> is returned and the given body is closed
      * best-effort (an {@link InputStreamResource}'s stream or an
      * {@link AutoCloseable} body), so open streams and decryption temp files
-     * are not leaked.</p>
+     * are not leaked. The same applies to a {@code 304 Not Modified}
+     * response (see {@link #isNotModified()}).</p>
      *
      * @param body response body (typically a Spring {@link Resource})
      * @return complete ResponseEntity
      * @param <T> the body type
      */
     public <T> ResponseEntity<T> body(T body) {
-        if (rangeHeaderValue != null && contentLength != null) {
+        if (isNotModified()) {
+            closeQuietly(body);
+            return notModifiedResponse().build();
+        }
+        String rangeValue = effectiveRange();
+        if (rangeValue != null && contentLength != null) {
             ByteRange range;
             try {
-                range = ByteRange.parse(rangeHeaderValue, contentLength);
+                range = ByteRange.parse(rangeValue, contentLength);
             } catch (FileStorageException e) {
                 closeQuietly(body);
                 return unsatisfiableResponse().build();
@@ -245,6 +468,72 @@ public final class FileResponseBuilder {
     private ResponseEntity.BodyBuilder unsatisfiableResponse() {
         return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
                 .header(HttpHeaders.CONTENT_RANGE, "bytes */" + contentLength);
+    }
+
+    private static String quote(String opaque) {
+        return "\"" + opaque + "\"";
+    }
+
+    /** The tag without its weak marker, quotes included. */
+    private static String opaqueTag(String tag) {
+        return tag.startsWith("W/") ? tag.substring(2) : tag;
+    }
+
+    /** etagc = %x21 / %x23-7E / obs-text; obs-text is not accepted here. */
+    private static boolean isValidOpaqueTag(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x21 || c == '"' || c > 0x7E) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Parses a comma-separated list of entity tags ({@code "a", W/"b"}).
+     * Returns null if the value is malformed or holds no tag.
+     */
+    private static @Nullable List<String> parseEntityTags(String value) {
+        List<String> tags = new ArrayList<>();
+        int i = 0;
+        int n = value.length();
+        while (i < n) {
+            char c = value.charAt(i);
+            if (c == ' ' || c == '\t' || c == ',') {
+                i++;
+                continue;
+            }
+            int start = i;
+            if (value.startsWith("W/", i)) {
+                i += 2;
+            }
+            if (i >= n || value.charAt(i) != '"') {
+                return null;
+            }
+            int close = value.indexOf('"', i + 1);
+            if (close < 0 || !isValidOpaqueTag(value.substring(i + 1, close))) {
+                return null;
+            }
+            tags.add(value.substring(start, close + 1));
+            i = close + 1;
+            if (i < n && value.charAt(i) != ',' && value.charAt(i) != ' ' && value.charAt(i) != '\t') {
+                return null;
+            }
+        }
+        return tags.isEmpty() ? null : tags;
+    }
+
+    /** Parses an HTTP-date (IMF-fixdate, RFC 850 or asctime); null if invalid. */
+    private static @Nullable Instant parseHttpDate(String value) {
+        HttpHeaders parser = new HttpHeaders();
+        parser.set(HttpHeaders.DATE, value.trim());
+        try {
+            long millis = parser.getFirstDate(HttpHeaders.DATE);
+            return millis < 0 ? null : Instant.ofEpochMilli(millis);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static void closeQuietly(@Nullable Object body) {

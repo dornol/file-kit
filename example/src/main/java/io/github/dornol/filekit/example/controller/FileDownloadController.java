@@ -13,6 +13,7 @@ import io.github.dornol.filekit.transfer.BatchTransferResult;
 import io.github.dornol.filekit.transfer.FileTransferService;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -102,14 +103,19 @@ public class FileDownloadController {
     @GetMapping("/files/{fileKey}/stream")
     public ResponseEntity<Resource> stream(
             @PathVariable String fileKey,
-            @RequestHeader(value = "Range", required = false) String rangeHeader) {
+            @RequestHeader HttpHeaders requestHeaders) {
+        // Range, If-None-Match, If-Modified-Since and If-Range; the ETag
+        // comes from the metadata checksum.
+        FileResponseBuilder response = FileResponseBuilder.inline(metadataRepository.getByKey(fileKey))
+                .requestHeaders(requestHeaders);
+        if (response.isNotModified()) {
+            return response.toResponseBuilder().build();
+        }
         DownloadResult result = fileDownloadService.download(fileKey);
 
         // Pass the full content: FileResponseBuilder seeks to the requested
         // range itself (and answers 416 for unsatisfiable ranges).
-        return FileResponseBuilder.inline(result.metadata())
-                .range(rangeHeader)
-                .body(new InputStreamResource(result.content()));
+        return response.body(new InputStreamResource(result.content()));
     }
 
     @GetMapping("/files/{fileKey}/exists")

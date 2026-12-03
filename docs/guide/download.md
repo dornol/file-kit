@@ -138,6 +138,45 @@ stream. This also works with `verify-checksum-on-download=true`
 
 `FileStorage` provides a default `loadRange(metadata, start, end)` that skips to the start offset and wraps the stream in `BoundedInputStream`.
 
+## Conditional requests (ETag / 304 / If-Range)
+
+Since 0.2.4 `FileResponseBuilder.download(metadata)` and `inline(metadata)` send
+a strong `ETag` built from the metadata checksum (`"<checksum>"`). Supply the
+request's conditional headers and the builder answers them:
+
+```java
+@GetMapping("/files/{fileKey}/stream")
+public ResponseEntity<Resource> stream(@PathVariable String fileKey,
+                                       @RequestHeader HttpHeaders requestHeaders) {
+    FileMetadata metadata = metadataRepository.getByKey(fileKey);
+    FileResponseBuilder response = FileResponseBuilder.inline(metadata)
+            .cache(Duration.ofHours(1))
+            .requestHeaders(requestHeaders);   // Range, If-None-Match, If-Modified-Since, If-Range
+    if (response.isNotModified()) {
+        return response.toResponseBuilder().build();   // 304, the file is not opened
+    }
+    DownloadResult result = downloadService.download(fileKey);
+    return response.body(new InputStreamResource(result.content()));
+}
+```
+
+| Request | Response |
+|---|---|
+| `If-None-Match` matches the ETag (weak comparison), or is `*` | `304 Not Modified` with `ETag`, `Last-Modified`, `Cache-Control`; no body |
+| `If-Modified-Since` not earlier than `lastModified(...)` (only without `If-None-Match`) | `304 Not Modified` |
+| `Range` + `If-Range` matching the ETag (strong comparison) or `Last-Modified` date | `206 Partial Content` |
+| `Range` + `If-Range` not matching | `200 OK` with the full content |
+
+- `.body(...)` also returns `304` when the conditions match, closing the passed
+  body; checking `isNotModified()` first just avoids opening the file.
+- `lastModified(Instant)` sets `Last-Modified`. `FileMetadata` has no
+  timestamp, so pass it from your own record if you have one.
+- `eTag(String)` replaces the checksum tag; `eTag(null)` removes it.
+- The individual setters `ifNoneMatch`, `ifModifiedSince` and `ifRange` take
+  raw header values, like `range(...)`.
+- Conditions apply to `GET`/`HEAD` only; do not pass them for other methods.
+- WebFlux: `requestHeaders(serverRequest.getHeaders())`.
+
 ## `FileResponseBuilder`
 
 Utility for building download/inline HTTP responses with correct `Content-Disposition` (RFC 5987, Korean filename support) and range handling:
@@ -159,6 +198,11 @@ return FileResponseBuilder.download("report.xlsx")
 // Range request
 return FileResponseBuilder.inline(metadata)
         .range(request.getHeader("Range"))
+        .body(resource);
+
+// Range + conditional requests (ETag from checksum, 304, If-Range)
+return FileResponseBuilder.inline(metadata)
+        .requestHeaders(requestHeaders)
         .body(resource);
 ```
 
