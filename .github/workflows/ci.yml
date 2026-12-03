@@ -35,6 +35,20 @@ jobs:
       - name: Verify Javadocs
         run: ./gradlew javadoc --no-daemon
 
+      # Binary/source compatibility with the last release (baseline and the
+      # accepted intentional changes are set in build.gradle.kts).
+      - name: API compatibility (japicmp)
+        if: matrix.java == 17
+        run: ./gradlew japicmp --no-daemon
+
+      - name: Upload API compatibility reports on failure
+        if: failure() && matrix.java == 17
+        uses: actions/upload-artifact@v7
+        with:
+          name: japicmp-reports
+          path: '**/build/reports/japicmp/'
+          retention-days: 14
+
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v7

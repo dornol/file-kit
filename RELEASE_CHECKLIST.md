@@ -22,6 +22,7 @@
 - [ ] Builder 패턴 테스트 (null 파라미터, 기본값, chaining)
 - [ ] Javadoc 빌드 경고 없음: `./gradlew javadoc`
 - [ ] CI에서 Javadoc 검증 단계 통과
+- [ ] API 호환성 검사 통과: `./gradlew japicmp` (직전 릴리스 대비). 의도한 비호환 변경은 CHANGELOG에 적고 `build.gradle.kts`의 `japicmpAccepted`에 추가
 
 ## 3. Example Module
 
@@ -53,3 +54,4 @@
 
 - [ ] Maven Central에서 artifact 조회 가능 확인
 - [ ] GitHub Release 페이지에서 릴리즈 노트 확인
+- [ ] `build.gradle.kts`의 `japicmpBaseline`을 방금 릴리스한 버전으로 올리고 `japicmpAccepted` 목록 비우기 (Maven Central 반영 후)
