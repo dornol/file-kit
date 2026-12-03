@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -47,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -744,6 +746,23 @@ class FileUploadServiceTest {
             assertSame(concurrent, result);
             verify(fileStorage).delete(any());
             verify(listener, never()).onUploadFailed(any(), any());
+        }
+
+        @Test
+        void dedupSaveFailure_whenLookupAlsoFails_cleansUpAndThrowsSaveFailure() throws IOException {
+            setupSuccessfulUpload("test.txt");
+            RuntimeException saveEx = new IllegalStateException("db down");
+            RuntimeException lookupEx = new IllegalStateException("db still down");
+            when(metadataRepository.findByChecksum("abc123")).thenReturn(null).thenThrow(lookupEx);
+            doThrow(saveEx).when(metadataRepository).save(any());
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> dedupSvc.upload(fileSource, StorageType.LOCAL, "bucket"));
+
+            assertSame(saveEx, thrown);
+            assertArrayEquals(new Throwable[]{lookupEx}, thrown.getSuppressed());
+            verify(fileStorage).delete(any());
+            verify(listener).onUploadFailed(any(), same(saveEx));
         }
 
         // U5

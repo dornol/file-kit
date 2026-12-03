@@ -52,8 +52,29 @@ final class MagicByteMatcher {
             // OGG: "OggS"
             new Signature(0, "OggS".getBytes(StandardCharsets.US_ASCII), "audio/ogg"),
             // Zstandard: 28 B5 2F FD
-            new Signature(0, new byte[]{0x28, (byte) 0xB5, 0x2F, (byte) 0xFD}, "application/zstd")
+            new Signature(0, new byte[]{0x28, (byte) 0xB5, 0x2F, (byte) 0xFD}, "application/zstd"),
+            // Executables, so they are never reported under a name's type. MIME names follow Tika.
+            // ELF: 7F 45 4C 46
+            new Signature(0, new byte[]{0x7F, 'E', 'L', 'F'}, "application/x-executable"),
+            // Mach-O: 32/64-bit, both byte orders
+            new Signature(0, new byte[]{(byte) 0xFE, (byte) 0xED, (byte) 0xFA, (byte) 0xCE}, "application/x-mach-o-executable"),
+            new Signature(0, new byte[]{(byte) 0xFE, (byte) 0xED, (byte) 0xFA, (byte) 0xCF}, "application/x-mach-o-executable"),
+            new Signature(0, new byte[]{(byte) 0xCE, (byte) 0xFA, (byte) 0xED, (byte) 0xFE}, "application/x-mach-o-executable"),
+            new Signature(0, new byte[]{(byte) 0xCF, (byte) 0xFA, (byte) 0xED, (byte) 0xFE}, "application/x-mach-o-executable")
     );
+
+    /** OLE2 compound file header: legacy Office documents (doc, xls, ppt). */
+    private static final byte[] OLE2 = {
+            (byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
+
+    /** Types whose files are OLE2 compound documents. */
+    private static final Set<String> OLE2_TYPES = Set.of(
+            "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint");
+
+    /** Text types not under {@code text/}; {@code +xml} and {@code +json} suffixes also count. */
+    private static final Set<String> TEXT_TYPES = Set.of(
+            "application/json", "application/xml", "application/javascript", "application/x-javascript",
+            "application/ecmascript", "application/rtf", "application/x-sh", "application/x-shar");
 
     /**
      * Every type {@link #match} can report. Content of these formats always
@@ -64,7 +85,10 @@ final class MagicByteMatcher {
             "image/png", "image/jpeg", "image/gif", "application/pdf", "application/zip",
             "audio/ogg", "application/zstd", "image/webp", "image/bmp",
             "image/heic", "image/heic-sequence", "image/heif", "image/heif-sequence", "image/avif",
-            "audio/mp4", "video/x-m4v", "video/quicktime", "video/3gpp", "video/3gpp2", "video/mp4");
+            "audio/mp4", "video/x-m4v", "video/quicktime", "video/3gpp", "video/3gpp2", "video/mp4",
+            "application/x-executable", "application/x-mach-o-executable", "application/x-msdownload",
+            // ZIP containers: their content starts with the ZIP signature
+            "application/java-archive");
 
     private MagicByteMatcher() {}
 
@@ -72,7 +96,59 @@ final class MagicByteMatcher {
      * Whether {@code mimeType} is a format this matcher recognizes by signature.
      */
     static boolean hasSignature(String mimeType) {
-        return SIGNATURE_TYPES.contains(mimeType.toLowerCase(Locale.ROOT));
+        String type = mimeType.toLowerCase(Locale.ROOT);
+        return SIGNATURE_TYPES.contains(type)
+                || type.startsWith("application/vnd.openxmlformats-officedocument.")
+                || type.startsWith("application/vnd.oasis.opendocument.");
+    }
+
+    /**
+     * Whether content no signature matched can be of {@code nameType}, the type
+     * a filename claims. Formats with a signature cannot (the content would
+     * have matched it), legacy Office types need the OLE2 header, and text
+     * types cannot contain NUL bytes (UTF-16/32 text, marked by a BOM, can).
+     * Other types are taken on the name's word.
+     *
+     * @param nameType  the type the filename claims
+     * @param header    buffer containing leading bytes
+     * @param headerLen number of valid bytes in {@code header}
+     */
+    static boolean contentMayBe(String nameType, byte[] header, int headerLen) {
+        String type = nameType.toLowerCase(Locale.ROOT);
+        if (hasSignature(type)) {
+            return false;
+        }
+        if (OLE2_TYPES.contains(type)) {
+            return headerLen >= OLE2.length && Arrays.equals(header, 0, OLE2.length, OLE2, 0, OLE2.length);
+        }
+        if (isText(type)) {
+            return !containsNul(header, headerLen) || hasUnicodeBom(header, headerLen);
+        }
+        return true;
+    }
+
+    private static boolean isText(String type) {
+        return type.startsWith("text/") || type.endsWith("+xml") || type.endsWith("+json")
+                || TEXT_TYPES.contains(type);
+    }
+
+    private static boolean containsNul(byte[] header, int headerLen) {
+        for (int i = 0; i < headerLen; i++) {
+            if (header[i] == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** UTF-16 (FE FF, FF FE) or UTF-32 (00 00 FE FF, FF FE 00 00) byte order mark. */
+    private static boolean hasUnicodeBom(byte[] header, int headerLen) {
+        if (headerLen >= 2 && ((header[0] == (byte) 0xFE && header[1] == (byte) 0xFF)
+                || (header[0] == (byte) 0xFF && header[1] == (byte) 0xFE))) {
+            return true;
+        }
+        return headerLen >= 4 && header[0] == 0 && header[1] == 0
+                && header[2] == (byte) 0xFE && header[3] == (byte) 0xFF;
     }
 
     /**
@@ -98,6 +174,9 @@ final class MagicByteMatcher {
         if (isBmp(header, headerLen)) {
             return "image/bmp";
         }
+        if (isWindowsExecutable(header, headerLen)) {
+            return "application/x-msdownload";
+        }
         return matchIsoBaseMedia(header, headerLen);
     }
 
@@ -120,6 +199,14 @@ final class MagicByteMatcher {
                 | (header[16] & 0xFF) << 16
                 | (header[17] & 0xFF) << 24;
         return BMP_DIB_HEADER_SIZES.contains(dibHeaderSize);
+    }
+
+    /**
+     * Windows/DOS executables start with "MZ", which text can too. A DOS header
+     * is binary: its following fields always contain NUL bytes, text never does.
+     */
+    private static boolean isWindowsExecutable(byte[] header, int headerLen) {
+        return headerLen >= 4 && header[0] == 'M' && header[1] == 'Z' && containsNul(header, headerLen);
     }
 
     /**

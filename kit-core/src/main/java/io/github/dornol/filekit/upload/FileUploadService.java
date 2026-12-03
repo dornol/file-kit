@@ -439,7 +439,7 @@ public class FileUploadService {
                     // findByChecksum and save. Reuse that metadata after deleting our
                     // object. Without deduplication, identical content is never reused.
                     FileMetadata concurrent = deduplication
-                            ? metadataRepository.findByChecksum(checksum)
+                            ? findConcurrentDuplicate(checksum, saveFailure)
                             : null;
                     if (concurrent != null) {
                         cleanupStorageBestEffort(storage, metadata, saveFailure);
@@ -458,6 +458,20 @@ public class FileUploadService {
                 eventPublisher.fireUploaded(saved);
                 return saved;
             }
+        }
+    }
+
+    /**
+     * Looks up the record a concurrent upload may have saved. If the lookup
+     * fails too (the repository is down, say), the save failure stands, with
+     * the lookup failure attached, so the caller still cleans up storage.
+     */
+    private @Nullable FileMetadata findConcurrentDuplicate(String checksum, RuntimeException saveFailure) {
+        try {
+            return metadataRepository.findByChecksum(checksum);
+        } catch (RuntimeException lookupFailure) {
+            saveFailure.addSuppressed(lookupFailure);
+            return null;
         }
     }
 

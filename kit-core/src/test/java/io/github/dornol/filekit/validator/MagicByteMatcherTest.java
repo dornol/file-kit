@@ -12,7 +12,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MagicByteMatcherTest {
 
@@ -245,5 +247,52 @@ class MagicByteMatcherTest {
         fullBuffer[3] = 'G';
         // Pretend we only read 2 bytes — should NOT match PNG (needs 4)
         assertNull(MagicByteMatcher.match(fullBuffer, 2));
+    }
+
+    // ── Executables and name claims ──
+
+    @Test
+    void mzHeaderTooShort_isNotExecutable() {
+        byte[] header = {'M', 'Z', 0};
+        assertNull(MagicByteMatcher.match(header, header.length));
+    }
+
+    @Test
+    void mzOnlyCountsWithinHeaderLength() {
+        byte[] header = {'M', 'Z', 'a', 'b', 0, 0};
+        assertNull(MagicByteMatcher.match(header, 4));
+        assertEquals("application/x-msdownload", MagicByteMatcher.match(header, 6));
+    }
+
+    @Test
+    void utf32BigEndianBom_allowsNulInText() {
+        byte[] header = {0, 0, (byte) 0xFE, (byte) 0xFF, 0, 0, 0, 'a'};
+        assertTrue(MagicByteMatcher.contentMayBe("text/plain", header, header.length));
+    }
+
+    @Test
+    void nulOutsideHeaderLength_isIgnored() {
+        byte[] header = {'a', 'b', 0};
+        assertTrue(MagicByteMatcher.contentMayBe("text/plain", header, 2));
+        assertFalse(MagicByteMatcher.contentMayBe("text/plain", header, 3));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/vnd.foo+xml", "application/ld+json", "TEXT/PLAIN"})
+    void suffixAndCaseInsensitiveTextTypes_rejectBinary(String type) {
+        byte[] header = {1, 0, 2};
+        assertFalse(MagicByteMatcher.contentMayBe(type, header, header.length));
+    }
+
+    @Test
+    void ole2Type_needsFullHeader() {
+        byte[] partial = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0};
+        assertFalse(MagicByteMatcher.contentMayBe("application/msword", partial, partial.length));
+    }
+
+    @Test
+    void unknownBinaryType_takenOnNamesWord() {
+        byte[] header = {1, 0, 2};
+        assertTrue(MagicByteMatcher.contentMayBe("audio/mpeg", header, header.length));
     }
 }
