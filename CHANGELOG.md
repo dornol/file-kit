@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-03
+
 ### Security
 - Media type validation could be bypassed by renaming a file. When content
   matched no signature, `DefaultMediaTypeDetector` fell back to the filename,

@@ -6,17 +6,23 @@ A lightweight Java library for file validation, upload, download, and deletion. 
 [production operations checklist](docs/guide/production-operations.md). AI
 agents: see [llms.txt](llms.txt).
 
-## What's New in 0.2.3
+## What's New in 0.2.4
 
-Patch release focused on storage safety, Spring Boot integration, and operational visibility:
+New file-management features, security fixes, and an API compatibility check. Full list in the [CHANGELOG](CHANGELOG.md).
 
-- Hardened filename, archive, URL, domain, and storage input validation.
-- Added concurrent duplicate-upload protection and safer S3 example configuration.
-- Added optional `StorageHealthCheck` support and Spring Boot 4 Actuator integration.
-- Improved Spring upload and byte-range handling, with tests and operational documentation.
-- Added a streaming `ClamAvVirusScanner` with bounded I/O, timeouts, and fail-closed errors.
-- Added a production-oriented example profile with environment-driven infrastructure settings.
-- Added opt-in local orphan cleanup guidance and hardened MVC-only auto-configuration.
+- **Multi-file ZIP download** — `ZipDownloadService` streams several files as one ZIP with limits, safe entry names, and fail-closed error handling ([guide](docs/guide/zip-download.md)).
+- **PDF page thumbnails** — `PdfThumbnailGenerator` renders a page directly at thumbnail size.
+- **Image placeholders** — `ImagePlaceholderGenerator` computes the dominant color and BlurHash for loading states.
+- **Orphan cleanup** — `OrphanScanner` finds stored objects without metadata ([guide](docs/guide/orphan-cleanup.md)).
+- **HTTP conditional requests** — `FileResponseBuilder` answers `If-None-Match` / `If-Modified-Since` with `304` and honors `If-Range`.
+- **Decompression-bomb protection** — image operations refuse images above a pixel limit before decoding (`file-kit.image-max-pixels`).
+- **Security** — media type validation no longer trusts the filename when content lacks the claimed format's signature (e.g. an executable named `x.png`).
+- Storage-side copy/move, `file-kit.temp-directory`, `onDownloadFailed` event, and many fixes.
+
+**Upgrade notes** (see CHANGELOG "Changed"):
+- Checksum deduplication is now **opt-in and disabled by default**. Enable `file-kit.deduplication-enabled` to keep the old behavior.
+- Media type detection is stricter: a file named as a signature format (PNG, PDF, ZIP, ...) whose content lacks that signature is reported as `application/octet-stream`; allow-lists may reject files that passed before.
+- `ChecksumVerifyingInputStream.skip(long)` declares `IOException` (source-incompatible only).
 
 ## 0.2.0 Highlights
 
@@ -54,7 +60,7 @@ Fifteen focused PDCA cycles that close every outstanding item from the internal 
 
 ```groovy
 // Gradle
-implementation 'io.github.dornol:file-kit-spring-boot-starter:0.2.3'
+implementation 'io.github.dornol:file-kit-spring-boot-starter:0.2.4'
 
 // Optional: for better MIME detection
 implementation 'org.apache.tika:tika-core:4.2.0'  // 3.x also supported
@@ -68,7 +74,7 @@ implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 <dependency>
     <groupId>io.github.dornol</groupId>
     <artifactId>file-kit-spring-boot-starter</artifactId>
-    <version>0.2.3</version>
+    <version>0.2.4</version>
 </dependency>
 ```
 
