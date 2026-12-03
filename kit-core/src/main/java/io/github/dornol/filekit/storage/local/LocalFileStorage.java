@@ -6,6 +6,9 @@ import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileUploadCommand;
 import io.github.dornol.filekit.storage.StorageHealthCheck;
+import io.github.dornol.filekit.storage.StoredObject;
+import io.github.dornol.filekit.validator.BucketNameValidator;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,7 +18,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * {@link FileStorage} implementation that stores files on the local filesystem.
@@ -188,6 +195,53 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
         } catch (IOException e) {
             throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
                     "Failed to read file size", e);
+        }
+    }
+
+    /**
+     * Walks the bucket directory and lists its regular files, including temp
+     * files a crashed upload left behind ({@code .upload-*.tmp}). Symbolic
+     * links are neither followed nor listed.
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public Stream<StoredObject> listObjects(String bucket) {
+        BucketNameValidator.validate(bucket);
+        Path bucketDir = validatePath(baseDir.resolve(bucket), FileStorageException.LIST_FAILED);
+        if (!Files.isDirectory(bucketDir, LinkOption.NOFOLLOW_LINKS)) {
+            return Stream.empty();
+        }
+        Stream<Path> walk;
+        try {
+            walk = Files.walk(bucketDir);
+        } catch (IOException e) {
+            throw new FileStorageException(FileStorageException.LIST_FAILED,
+                    "Failed to list bucket: " + bucket, e);
+        }
+        return walk
+                .map(path -> toStoredObject(bucket, bucketDir, path))
+                .filter(Objects::nonNull);
+    }
+
+    private @Nullable StoredObject toStoredObject(String bucket, Path bucketDir, Path path) {
+        BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException e) {
+            // Deleted while listing.
+            return null;
+        }
+        if (!attributes.isRegularFile()) {
+            return null;
+        }
+        String objectKey = bucketDir.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
+        try {
+            return new StoredObject(new FileLocation(bucket, objectKey, storageType),
+                    attributes.size(), attributes.lastModifiedTime().toInstant());
+        } catch (IllegalArgumentException e) {
+            // Not a key file-kit writes (e.g. a backslash in the name).
+            return null;
         }
     }
 

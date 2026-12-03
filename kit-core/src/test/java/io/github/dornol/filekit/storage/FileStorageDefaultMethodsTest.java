@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -154,6 +155,55 @@ class FileStorageDefaultMethodsTest {
         @Test
         void storedSize_defaultIsUnknown() {
             assertEquals(-1, stubStorage(new byte[3]).storedSize(metadata));
+        }
+    }
+
+    @Nested
+    class LocationBasedDefaults {
+
+        private final FileLocation location = new FileLocation("bucket", "2026/01/orphan.png", StorageType.TEST);
+
+        @Test
+        void listObjects_defaultUnsupported() {
+            FileStorage storage = stubStorage(new byte[0]);
+            UnsupportedOperationException e = assertThrows(UnsupportedOperationException.class,
+                    () -> storage.listObjects("bucket"));
+            assertTrue(e.getMessage().contains("Listing objects is not supported"));
+        }
+
+        @Test
+        void loadObject_delegatesToLoadWithLocationOnlyMetadata() throws IOException {
+            AtomicReference<FileMetadata> seen = new AtomicReference<>();
+            FileStorage storage = recordingStorage(seen, "data".getBytes());
+
+            try (InputStream is = storage.loadObject(location)) {
+                assertArrayEquals("data".getBytes(), is.readAllBytes());
+            }
+            assertEquals(location, seen.get().location());
+            assertEquals("2026/01/orphan.png", seen.get().key());
+        }
+
+        @Test
+        void deleteObject_delegatesToDeleteWithLocationOnlyMetadata() {
+            AtomicReference<FileMetadata> seen = new AtomicReference<>();
+            FileStorage storage = recordingStorage(seen, new byte[0]);
+
+            storage.deleteObject(location);
+
+            assertEquals(location, seen.get().location());
+        }
+
+        private FileStorage recordingStorage(AtomicReference<FileMetadata> seen, byte[] content) {
+            return new FileStorage() {
+                @Override public Enum<?> getStorageType() { return StorageType.TEST; }
+                @Override public FileLocation upload(FileUploadCommand command) { throw new UnsupportedOperationException(); }
+                @Override public InputStream load(FileMetadata metadata) {
+                    seen.set(metadata);
+                    return new ByteArrayInputStream(content);
+                }
+                @Override public void delete(FileMetadata metadata) { seen.set(metadata); }
+                @Override public String resolveUri(FileMetadata metadata) { return "test://"; }
+            };
         }
     }
 }

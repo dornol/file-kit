@@ -5,11 +5,18 @@ import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileUploadCommand;
+import io.github.dornol.filekit.storage.StoredObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -229,5 +236,47 @@ class InMemoryFileStorageTest {
                 new FileLocation("bucket", "nope.txt", StorageType.MEM));
         FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.storedSize(missing));
         assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
+
+    @Test
+    void listObjects_returnsObjectsOfBucketWithSizeAndClockTime() {
+        Instant t = Instant.parse("2026-03-04T05:06:07Z");
+        InMemoryFileStorage timed = new InMemoryFileStorage(StorageType.MEM, Clock.fixed(t, ZoneOffset.UTC));
+        timed.upload(FileUploadCommand.ofBytes("a", "a.txt", "12345".getBytes(), "text/plain", "txt", "b1"));
+        timed.upload(FileUploadCommand.ofBytes("b", "b.png", "1".getBytes(), "image/png", "png", "b1"));
+        timed.upload(FileUploadCommand.ofBytes("c", "c.txt", "1".getBytes(), "text/plain", "txt", "b2"));
+
+        List<StoredObject> objects;
+        try (Stream<StoredObject> s = timed.listObjects("b1")) {
+            objects = s.sorted(Comparator.comparing(o -> o.location().objectKey())).toList();
+        }
+
+        assertEquals(List.of(
+                new StoredObject(new FileLocation("b1", "a.txt", StorageType.MEM), 5, t),
+                new StoredObject(new FileLocation("b1", "b.png", StorageType.MEM), 1, t)), objects);
+    }
+
+    @Test
+    void listObjects_unknownBucket_empty() {
+        try (Stream<StoredObject> s = storage.listObjects("nothing")) {
+            assertEquals(0, s.count());
+        }
+    }
+
+    @Test
+    void listObjects_invalidBucket_rejected() {
+        assertThrows(IllegalArgumentException.class, () -> storage.listObjects(".."));
+    }
+
+    @Test
+    void deleteObject_removesByLocation() {
+        storage.upload(FileUploadCommand.ofBytes("a", "a.txt", "1".getBytes(), "text/plain", "txt", "b1"));
+        storage.deleteObject(new FileLocation("b1", "a.txt", StorageType.MEM));
+        assertEquals(0, storage.size());
+    }
+
+    @Test
+    void clockConstructor_rejectsNull() {
+        assertThrows(NullPointerException.class, () -> new InMemoryFileStorage(StorageType.MEM, null));
     }
 }

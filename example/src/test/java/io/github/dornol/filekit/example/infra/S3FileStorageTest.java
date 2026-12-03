@@ -5,16 +5,28 @@ import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.example.config.StorageType;
 import io.github.dornol.filekit.storage.FileStorageException;
+import io.github.dornol.filekit.storage.StoredObject;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.pagination.sync.SdkIterable;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+import java.time.Instant;
+import java.util.Iterator;
+import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -108,5 +120,90 @@ class S3FileStorageTest {
         assertThatThrownBy(() -> storage.storedSize(metadata))
                 .isInstanceOfSatisfying(FileStorageException.class, e ->
                         assertThat(e.getMessageKey()).isEqualTo(FileStorageException.FILE_NOT_FOUND));
+    }
+
+    @Test
+    void listObjects_pagesThroughBucketAndSkipsFolderMarkers() {
+        Instant modified = Instant.parse("2026-01-02T03:04:05Z");
+        ListObjectsV2Iterable pages = mock(ListObjectsV2Iterable.class);
+        SdkIterable<S3Object> contents = () -> List.of(
+                S3Object.builder().key("a.txt").size(3L).lastModified(modified).build(),
+                S3Object.builder().key("folder/").size(0L).lastModified(modified).build(),
+                S3Object.builder().key("2026/01/b.png").size(5L).lastModified(modified).build()).iterator();
+        when(pages.contents()).thenReturn(contents);
+        when(client.listObjectsV2Paginator(any(ListObjectsV2Request.class))).thenReturn(pages);
+
+        List<StoredObject> objects;
+        try (Stream<StoredObject> s = storage.listObjects("uploads")) {
+            objects = s.toList();
+        }
+
+        assertThat(objects).containsExactly(
+                new StoredObject(new FileLocation("uploads", "a.txt", StorageType.S3), 3, modified),
+                new StoredObject(new FileLocation("uploads", "2026/01/b.png", StorageType.S3), 5, modified));
+        ArgumentCaptor<ListObjectsV2Request> request = ArgumentCaptor.forClass(ListObjectsV2Request.class);
+        verify(client).listObjectsV2Paginator(request.capture());
+        assertThat(request.getValue().bucket()).isEqualTo("uploads");
+    }
+
+    /** Pages whose iteration fails like the lazy SDK paginator: on hasNext(), after {@code okItems}. */
+    private void pagesFailingWith(RuntimeException failure, S3Object... okItems) {
+        ListObjectsV2Iterable pages = mock(ListObjectsV2Iterable.class);
+        SdkIterable<S3Object> contents = () -> new Iterator<>() {
+            int i;
+
+            @Override
+            public boolean hasNext() {
+                if (i < okItems.length) {
+                    return true;
+                }
+                throw failure;
+            }
+
+            @Override
+            public S3Object next() {
+                return okItems[i++];
+            }
+        };
+        when(pages.contents()).thenReturn(contents);
+        when(client.listObjectsV2Paginator(any(ListObjectsV2Request.class))).thenReturn(pages);
+    }
+
+    @Test
+    void listObjects_missingBucket_isEmpty() {
+        pagesFailingWith(NoSuchBucketException.builder().message("missing").build());
+
+        assertThat(storage.listObjects("uploads")).isEmpty();
+    }
+
+    @Test
+    void listObjects_firstPageFailure_isListFailed() {
+        pagesFailingWith(SdkClientException.create("network"));
+
+        assertThatThrownBy(() -> storage.listObjects("uploads"))
+                .isInstanceOfSatisfying(FileStorageException.class, e ->
+                        assertThat(e.getMessageKey()).isEqualTo(FileStorageException.LIST_FAILED));
+    }
+
+    @Test
+    void listObjects_laterPageFailure_isListFailedWhileIterating() {
+        pagesFailingWith(SdkClientException.create("network"),
+                S3Object.builder().key("a.txt").size(1L).lastModified(Instant.EPOCH).build());
+
+        try (Stream<StoredObject> s = storage.listObjects("uploads")) {
+            assertThatThrownBy(s::toList)
+                    .isInstanceOfSatisfying(FileStorageException.class, e ->
+                            assertThat(e.getMessageKey()).isEqualTo(FileStorageException.LIST_FAILED));
+        }
+    }
+
+    @Test
+    void deleteObject_deletesByLocation() {
+        storage.deleteObject(new FileLocation("uploads", "orphan.txt", StorageType.S3));
+
+        ArgumentCaptor<DeleteObjectRequest> request = ArgumentCaptor.forClass(DeleteObjectRequest.class);
+        verify(client).deleteObject(request.capture());
+        assertThat(request.getValue().bucket()).isEqualTo("uploads");
+        assertThat(request.getValue().key()).isEqualTo("orphan.txt");
     }
 }

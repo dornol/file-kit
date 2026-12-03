@@ -1,6 +1,7 @@
 package io.github.dornol.filekit.spring.autoconfigure;
 
 import io.github.dornol.filekit.image.ImageIOLimits;
+import io.github.dornol.filekit.orphan.OrphanScanner;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -72,6 +73,13 @@ public class FileKitProperties {
     private @Nullable Path tempDirectory;
 
     /**
+     * Minimum age of a stored object before {@code OrphanScanner} may report
+     * it as an orphan. Keep it well above the longest upload, copy or
+     * transaction. Default 24 hours.
+     */
+    private Duration orphanGracePeriod = OrphanScanner.DEFAULT_GRACE_PERIOD;
+
+    /**
      * Returns the upload size limit.
      *
      * @return bytes; 0 means unlimited
@@ -109,6 +117,30 @@ public class FileKitProperties {
      */
     public void setVerifyChecksumOnDownload(boolean verifyChecksumOnDownload) {
         this.verifyChecksumOnDownload = verifyChecksumOnDownload;
+    }
+
+    /**
+     * Returns the orphan scan grace period.
+     *
+     * @return minimum object age before it can be an orphan
+     * @since 0.2.4
+     */
+    public Duration getOrphanGracePeriod() {
+        return orphanGracePeriod;
+    }
+
+    /**
+     * Sets the orphan scan grace period.
+     *
+     * @param orphanGracePeriod minimum object age; zero or positive
+     * @throws IllegalArgumentException if null or negative
+     * @since 0.2.4
+     */
+    public void setOrphanGracePeriod(Duration orphanGracePeriod) {
+        if (orphanGracePeriod == null || orphanGracePeriod.isNegative()) {
+            throw new IllegalArgumentException("orphanGracePeriod must not be null or negative");
+        }
+        this.orphanGracePeriod = orphanGracePeriod;
     }
 
     /**

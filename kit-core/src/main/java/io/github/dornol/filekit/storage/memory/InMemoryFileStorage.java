@@ -5,11 +5,19 @@ import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileUploadCommand;
+import io.github.dornol.filekit.storage.StoredObject;
+import io.github.dornol.filekit.validator.BucketNameValidator;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -35,7 +43,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryFileStorage implements FileStorage {
 
     private final Enum<?> storageType;
-    private final Map<String, byte[]> store = new ConcurrentHashMap<>();
+    private final Clock clock;
+    private final Map<String, Entry> store = new ConcurrentHashMap<>();
+
+    private record Entry(String bucket, String objectKey, byte[] data, Instant lastModified) {
+    }
 
     /**
      * Creates an empty in-memory storage.
@@ -43,7 +55,21 @@ public class InMemoryFileStorage implements FileStorage {
      * @param storageType enum constant identifying this storage backend
      */
     public InMemoryFileStorage(Enum<?> storageType) {
+        this(storageType, Clock.systemUTC());
+    }
+
+    /**
+     * Creates an empty in-memory storage whose objects get their
+     * {@link StoredObject#lastModified() last-modified time} from the given
+     * clock (for testing time-dependent code such as {@code OrphanScanner}).
+     *
+     * @param storageType enum constant identifying this storage backend
+     * @param clock       clock for last-modified times
+     * @since 0.2.4
+     */
+    public InMemoryFileStorage(Enum<?> storageType, Clock clock) {
         this.storageType = storageType;
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     @Override
@@ -55,7 +81,8 @@ public class InMemoryFileStorage implements FileStorage {
     public FileLocation upload(FileUploadCommand command) {
         String objectKey = command.key() + "." + command.extension();
         try {
-            store.put(buildStoreKey(command.bucket(), objectKey), command.content().readAllBytes());
+            store.put(buildStoreKey(command.bucket(), objectKey), new Entry(command.bucket(), objectKey,
+                    command.content().readAllBytes(), clock.instant()));
         } catch (IOException e) {
             throw new FileStorageException(FileStorageException.UPLOAD_FAILED,
                     "Failed to read upload content", e);
@@ -97,13 +124,31 @@ public class InMemoryFileStorage implements FileStorage {
 
     private byte[] stored(FileMetadata metadata) {
         String storeKey = buildStoreKey(metadata);
-        byte[] data = store.get(storeKey);
-        if (data == null) {
+        Entry entry = store.get(storeKey);
+        if (entry == null) {
             // Same key as LocalFileStorage for a missing object
             throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
                     "File not found in memory store: " + storeKey);
         }
-        return data;
+        return entry.data();
+    }
+
+    /**
+     * Lists the objects stored under the bucket.
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public Stream<StoredObject> listObjects(String bucket) {
+        BucketNameValidator.validate(bucket);
+        List<StoredObject> objects = new ArrayList<>();
+        for (Entry entry : store.values()) {
+            if (entry.bucket().equals(bucket)) {
+                objects.add(new StoredObject(new FileLocation(entry.bucket(), entry.objectKey(), storageType),
+                        entry.data().length, entry.lastModified()));
+            }
+        }
+        return objects.stream();
     }
 
     @Override

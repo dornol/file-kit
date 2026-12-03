@@ -104,6 +104,28 @@ All notable changes to this project are documented in this file.
   `QuotaChecker`, the quota is checked with `storedSize` first.
   `LocalFileStorage` and `InMemoryFileStorage` implement both; the example's
   `S3FileStorage` uses `CopyObject` (up to 5 GiB) and `HeadObject`.
+- Orphan cleanup: `OrphanScanner` (new package `io.github.dornol.filekit.orphan`)
+  finds stored objects that no metadata refers to, skipping objects younger
+  than a grace period (default 24h), and never deletes on its own:
+  `scan` streams orphans with counts (`OrphanScanSummary`), `findOrphans`
+  returns up to a limit, and `deleteIfOrphan` re-checks before deleting.
+  An object is referenced when metadata with the key read from its object key
+  points at exactly its location; `Builder#keyExtractor` handles custom key
+  layouts. Registered as a bean by the starter, with
+  `file-kit.orphan-grace-period`.
+- `FileStorage` default methods `listObjects(String)` (new `StoredObject`
+  record; throws `UnsupportedOperationException` by default), and
+  `loadObject(FileLocation)` / `deleteObject(FileLocation)` for objects without
+  metadata (the defaults call `load`/`delete` with location-only placeholder
+  metadata). `LocalFileStorage` (symbolic links not followed; leftover
+  `.upload-*.tmp` files listed) and `InMemoryFileStorage` (new constructor
+  taking a `Clock`) implement listing; the example's `S3FileStorage` uses the
+  `ListObjectsV2` paginator. New error key `FileStorageException.LIST_FAILED`
+  (`file-kit.storage.list-failed`).
+- Example: the opt-in orphan cleanup job (`ORPHAN_CLEANUP_ENABLED`) now uses
+  `OrphanScanner` for every registered storage that can list objects (S3
+  included) and the buckets in `ORPHAN_CLEANUP_BUCKETS`; it replaces the
+  local-only `LocalOrphanCleanupService`.
 
 ### Fixed
 - With deduplication enabled, if saving the metadata failed and the follow-up

@@ -102,6 +102,13 @@ public class FileStorageException extends RuntimeException {
     /** File copy operation failed. */
     public static final String COPY_FAILED = "file-kit.storage.copy-failed";
 
+    /**
+     * Listing the objects of a bucket failed.
+     *
+     * @since 0.2.4
+     */
+    public static final String LIST_FAILED = "file-kit.storage.list-failed";
+
     /** File move operation failed. */
     public static final String MOVE_FAILED = "file-kit.storage.move-failed";
 

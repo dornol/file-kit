@@ -54,6 +54,7 @@ file-kit.image.too-large=Image dimensions exceed the maximum allowed
 file-kit.pdf.processing-failed=PDF processing failed
 file-kit.archive.processing-failed=Archive processing failed
 file-kit.storage.copy-failed=File copy failed
+file-kit.storage.list-failed=Listing stored files failed
 file-kit.storage.move-failed=File move failed
 file-kit.storage.encryption-failed=File encryption failed
 file-kit.storage.decryption-failed=File decryption failed

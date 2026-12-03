@@ -23,6 +23,8 @@ file-kit:
   # Production fails to start until a real FileEncryptor bean is registered.
   encryption-required: ${FILE_KIT_ENCRYPTION_REQUIRED:true}
   metrics-include-bucket: ${FILE_KIT_METRICS_INCLUDE_BUCKET:false}
+  # Objects younger than this are never treated as orphans (app.orphan-cleanup).
+  orphan-grace-period: ${ORPHAN_CLEANUP_GRACE_PERIOD:24h}
 
 app:
   local-storage:
@@ -36,7 +38,7 @@ app:
     read-timeout: ${CLAMAV_READ_TIMEOUT:30s}
   orphan-cleanup:
     enabled: ${ORPHAN_CLEANUP_ENABLED:false}
-    grace-period: ${ORPHAN_CLEANUP_GRACE_PERIOD:24h}
+    buckets: ${ORPHAN_CLEANUP_BUCKETS:uploads}
     fixed-delay-ms: ${ORPHAN_CLEANUP_FIXED_DELAY_MS:3600000}
   s3:
     endpoint: ${S3_ENDPOINT}

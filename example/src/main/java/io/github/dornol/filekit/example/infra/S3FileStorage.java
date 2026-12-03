@@ -7,12 +7,16 @@ import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileUploadCommand;
 import io.github.dornol.filekit.storage.StorageHealthCheck;
+import io.github.dornol.filekit.storage.StoredObject;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -21,7 +25,12 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.Iterator;
 import java.util.Objects;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 public class S3FileStorage implements FileStorage, StorageHealthCheck {
 
@@ -152,6 +161,65 @@ public class S3FileStorage implements FileStorage, StorageHealthCheck {
             throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
                     "S3 head failed: bucket=" + metadata.location().bucket()
                             + ", key=" + metadata.location().objectKey(), e);
+        }
+    }
+
+    /**
+     * Lists the bucket with {@code ListObjectsV2}, one page at a time as the
+     * stream is consumed. Keys file-kit cannot have written (folder markers
+     * ending in {@code /}, empty segments) are skipped.
+     *
+     * <p>The paginator is lazy: requests run while the stream is consumed. The
+     * first page is fetched here so a missing bucket gives an empty stream;
+     * failures on later pages surface as {@code LIST_FAILED} while iterating.</p>
+     */
+    @Override
+    public Stream<StoredObject> listObjects(String bucket) {
+        Iterator<S3Object> pages;
+        try {
+            pages = s3Client.listObjectsV2Paginator(ListObjectsV2Request.builder().bucket(bucket).build())
+                    .contents().iterator();
+            pages.hasNext();
+        } catch (NoSuchBucketException e) {
+            return Stream.empty();
+        } catch (RuntimeException e) {
+            throw listFailed(bucket, e);
+        }
+        Iterator<S3Object> guarded = new Iterator<>() {
+            @Override
+            public boolean hasNext() {
+                try {
+                    return pages.hasNext();
+                } catch (RuntimeException e) {
+                    throw listFailed(bucket, e);
+                }
+            }
+
+            @Override
+            public S3Object next() {
+                try {
+                    return pages.next();
+                } catch (RuntimeException e) {
+                    throw listFailed(bucket, e);
+                }
+            }
+        };
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(guarded, Spliterator.ORDERED), false)
+                .map(object -> toStoredObject(bucket, object))
+                .filter(Objects::nonNull);
+    }
+
+    private static FileStorageException listFailed(String bucket, RuntimeException cause) {
+        return new FileStorageException(FileStorageException.LIST_FAILED,
+                "S3 list failed: bucket=" + bucket, cause);
+    }
+
+    private StoredObject toStoredObject(String bucket, S3Object object) {
+        try {
+            return new StoredObject(new FileLocation(bucket, object.key(), StorageType.S3),
+                    object.size(), object.lastModified());
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

@@ -5,6 +5,7 @@ import io.github.dornol.filekit.archive.ZipArchiveMetadataExtractor;
 import io.github.dornol.filekit.delete.FileDeleteService;
 import io.github.dornol.filekit.download.FileDownloadService;
 import io.github.dornol.filekit.metadata.FileRenameService;
+import io.github.dornol.filekit.orphan.OrphanScanner;
 import io.github.dornol.filekit.event.FileEventPublisher;
 import io.github.dornol.filekit.image.DefaultThumbnailGenerator;
 import io.github.dornol.filekit.image.ExifStripper;
@@ -364,6 +365,27 @@ public class FileKitAutoConfiguration {
         log.info("Registering FileDeleteService");
         return FileDeleteService.builder(metadataRepository, storageResolver)
                 .eventPublisher(eventPublisher)
+                .build();
+    }
+
+    /**
+     * Default {@link OrphanScanner}. Scanning never deletes; schedule it and
+     * decide about deletion in the application.
+     *
+     * @param metadataRepository the application's metadata repository
+     * @param storageResolver resolves storage backends
+     * @param properties file-kit properties ({@code orphan-grace-period})
+     * @return the bean
+     * @since 0.2.4
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
+    public OrphanScanner orphanScanner(FileMetadataRepository metadataRepository,
+                                       FileStorageResolver storageResolver,
+                                       FileKitProperties properties) {
+        return OrphanScanner.builder(metadataRepository, storageResolver)
+                .gracePeriod(properties.getOrphanGracePeriod())
                 .build();
     }
 

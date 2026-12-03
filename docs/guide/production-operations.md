@@ -46,12 +46,14 @@ unauthenticated demonstration controller.
   accordingly if you use the transfer service.
 - Treat storage upload and metadata persistence as a compensating transaction;
   subscribe to `onUploadFailed` for external bookkeeping.
-- Run a scheduled orphan cleanup job. The job should list objects from each
-  storage backend, compare them with committed metadata, and delete only
-  objects older than a safety grace period.
-- The example includes an opt-in local-storage job controlled by
-  `ORPHAN_CLEANUP_ENABLED`; keep it disabled unless the local storage root and
-  metadata lifecycle are the intended source of truth.
+- Run a scheduled orphan cleanup job with `OrphanScanner`
+  ([orphan-cleanup.md](orphan-cleanup.md)): it lists each bucket, compares
+  objects with committed metadata and skips objects younger than
+  `file-kit.orphan-grace-period`. Report before you delete.
+- The example includes an opt-in job controlled by `ORPHAN_CLEANUP_ENABLED`
+  (buckets: `ORPHAN_CLEANUP_BUCKETS`, grace period:
+  `ORPHAN_CLEANUP_GRACE_PERIOD`); it deletes orphans in every registered
+  storage that can list objects.
 - Alert on cleanup failures instead of deleting objects immediately after a
   transient database or storage outage.
 
