@@ -130,3 +130,4 @@ See [validation-and-errors.md](validation-and-errors.md) for the full check matr
 - [upload/download service flow](download.md) — full service-level upload flow including virus scan, checksum dedup, quota, storage delegation.
 - [validation-and-errors.md](validation-and-errors.md) — check descriptions and message keys.
 - [image-processing.md](image-processing.md) — post-upload image manipulation.
+- [s3-storage.md](s3-storage.md#5-recipe-direct-to-s3-uploads-presigned-put) — browser uploads straight to S3, then ingested through `FileUploadService`.

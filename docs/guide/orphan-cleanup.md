@@ -96,3 +96,4 @@ class OrphanCleanupJob {
 
 - [storage-spi.md](storage-spi.md) — `listObjects`, `loadObject`, `deleteObject` contract.
 - [production-operations.md](production-operations.md) — consistency checklist.
+- [s3-storage.md](s3-storage.md#5-recipe-direct-to-s3-uploads-presigned-put) — direct uploads, whose abandoned staged objects this also finds.
