@@ -74,6 +74,13 @@ All notable changes to this project are documented in this file.
   `IOException`-handling context must now handle it.
 
 ### Added
+- `PdfThumbnailGenerator` SPI and `PdfBoxThumbnailGenerator` render a PDF
+  page (the first by default) as a thumbnail whose longer side is
+  `ThumbnailOption.maxDimension()`, as PNG unless another format is given.
+  The page is rendered directly at that size with subsampled images, and the
+  size is checked against the image pixel limit first. The Spring starter
+  registers it when PDFBox is on the classpath, limited by
+  `file-kit.image-max-pixels`.
 - `file-kit.temp-directory` property, applied to upload, download, copy/move,
   `SpringDownloadService` and WebFlux uploads; startup fails if the directory
   is missing or not writable. `SpringDownloadService.Builder#tempDirectory` and

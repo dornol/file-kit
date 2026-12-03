@@ -202,6 +202,6 @@ public ImageWatermarker imageWatermarker() {
 
 ## Related
 
-- [pdf-metadata.md](pdf-metadata.md) — PDF metadata extraction.
+- [pdf-metadata.md](pdf-metadata.md) — PDF metadata extraction and page thumbnails.
 - [batch-operations.md](batch-operations.md) — ZIP archive listing.
 - [standalone.md](standalone.md) — using these utilities without Spring Boot.
