@@ -288,3 +288,4 @@ Set `file-kit.verify-checksum-on-download: true` to verify content integrity on 
 - [encryption.md](encryption.md) — at-rest encryption.
 - [lifecycle-events.md](lifecycle-events.md) — event listeners.
 - [batch-operations.md](batch-operations.md) — batch upload/delete, copy/move.
+- [zip-download.md](zip-download.md) — several files as one streamed ZIP.

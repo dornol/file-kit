@@ -60,6 +60,7 @@ file-kit.storage.encryption-failed=File encryption failed
 file-kit.storage.decryption-failed=File decryption failed
 file-kit.storage.quota-exceeded=Storage quota exceeded
 file-kit.storage.checksum-mismatch=Downloaded content checksum does not match stored checksum
+file-kit.storage.zip-limit-exceeded=Too many files or too much data for one ZIP download
 ```
 
 ```java

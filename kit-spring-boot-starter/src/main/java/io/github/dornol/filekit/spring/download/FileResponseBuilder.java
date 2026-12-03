@@ -80,6 +80,7 @@ public final class FileResponseBuilder {
     private @Nullable String ifNoneMatch;
     private @Nullable String ifModifiedSince;
     private @Nullable String ifRange;
+    private boolean rangesSupported = true;
 
     private FileResponseBuilder(String filename, FileFetchAction action) {
         Objects.requireNonNull(filename, "filename");
@@ -110,6 +111,32 @@ public final class FileResponseBuilder {
      */
     public static FileResponseBuilder download(String filename) {
         return new FileResponseBuilder(filename, FileFetchAction.DOWNLOAD);
+    }
+
+    /**
+     * Creates a builder for a streamed ZIP download
+     * ({@code Content-Disposition: attachment}, {@code Content-Type: application/zip}),
+     * such as one written by {@code ZipDownloadService}.
+     *
+     * <p>A streamed ZIP has no known length and cannot serve byte ranges: the
+     * response advertises {@code Accept-Ranges: none}, and {@link #range} and
+     * {@link #ifRange} are ignored.</p>
+     *
+     * <pre>{@code
+     * ZipDownloadPlan plan = zipDownloadService.prepare(keys, ZipDownloadOptions.defaults());
+     * StreamingResponseBody body = out -> zipDownloadService.write(plan, out);
+     * return FileResponseBuilder.zip("photos.zip").body(body);
+     * }</pre>
+     *
+     * @param filename download filename, e.g. {@code photos.zip}
+     * @return a new builder
+     * @since 0.2.4
+     */
+    public static FileResponseBuilder zip(String filename) {
+        FileResponseBuilder builder = new FileResponseBuilder(filename, FileFetchAction.DOWNLOAD);
+        builder.contentType = "application/zip";
+        builder.rangesSupported = false;
+        return builder;
     }
 
     /**
@@ -337,6 +364,9 @@ public final class FileResponseBuilder {
     }
 
     private @Nullable String effectiveRange() {
+        if (!rangesSupported) {
+            return null;
+        }
         if (rangeHeaderValue == null || ifRange == null) {
             return rangeHeaderValue;
         }
@@ -376,7 +406,7 @@ public final class FileResponseBuilder {
         ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, buildContentDisposition())
                 .header("X-Content-Type-Options", "nosniff")
-                .header(HttpHeaders.ACCEPT_RANGES, "bytes");
+                .header(HttpHeaders.ACCEPT_RANGES, rangesSupported ? "bytes" : "none");
 
         if (contentType != null) {
             builder.header(HttpHeaders.CONTENT_TYPE, contentType);

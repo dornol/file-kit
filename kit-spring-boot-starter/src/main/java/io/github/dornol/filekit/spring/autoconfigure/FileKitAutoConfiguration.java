@@ -4,6 +4,7 @@ import io.github.dornol.filekit.archive.ArchiveMetadataExtractor;
 import io.github.dornol.filekit.archive.ZipArchiveMetadataExtractor;
 import io.github.dornol.filekit.delete.FileDeleteService;
 import io.github.dornol.filekit.download.FileDownloadService;
+import io.github.dornol.filekit.download.ZipDownloadService;
 import io.github.dornol.filekit.metadata.FileRenameService;
 import io.github.dornol.filekit.orphan.OrphanScanner;
 import io.github.dornol.filekit.event.FileEventPublisher;
@@ -349,6 +350,21 @@ public class FileKitAutoConfiguration {
             builder.maxPresignedExpiration(properties.getMaxPresignedExpiration());
         }
         return builder.build();
+    }
+
+    /**
+     * Default {@link ZipDownloadService}, reading files through the
+     * {@link FileDownloadService} bean.
+     *
+     * @param downloadService opens each file's content
+     * @return the bean
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean({FileMetadataRepository.class, FileStorageResolver.class})
+    public ZipDownloadService zipDownloadService(FileDownloadService downloadService) {
+        log.debug("Registering ZipDownloadService");
+        return new ZipDownloadService(downloadService);
     }
 
     /**

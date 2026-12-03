@@ -180,10 +180,24 @@ public class FileDownloadService extends AbstractFileOperationService {
      */
     public DownloadResult download(String fileKey) {
         Objects.requireNonNull(fileKey, "fileKey");
-        FileMetadata metadata = metadataRepository.getByKey(fileKey);
-        InputStream content = resolveStorage(metadata).load(metadata);
+        return open(lookup(fileKey));
+    }
 
+    /** Looks up a file's metadata; used by {@link ZipDownloadService}. */
+    FileMetadata lookup(String fileKey) {
+        return metadataRepository.getByKey(fileKey);
+    }
+
+    /**
+     * Opens the content of a file whose metadata is already known: loads,
+     * decrypts and wraps it for checksum verification, then fires
+     * {@code onDownloaded}. On failure fires {@code onDownloadFailed} and
+     * rethrows.
+     */
+    DownloadResult open(FileMetadata metadata) {
+        InputStream content = null;
         try {
+            content = resolveStorage(metadata).load(metadata);
             if (fileEncryptor.isEnabled()) {
                 content = decryptToStream(content);
             }
@@ -191,14 +205,19 @@ public class FileDownloadService extends AbstractFileOperationService {
             if (checksumCalculator != null) {
                 content = verifyChecksum(content, metadata);
             }
-
-            log.info("File downloaded: key={}", fileKey);
-            eventPublisher.fireDownloaded(metadata);
-            return new DownloadResult(metadata, content);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             IoUtils.closeQuietly(content);
+            eventPublisher.fireDownloadFailed(metadata, e);
             throw e;
         }
+        log.info("File downloaded: key={}", metadata.key());
+        eventPublisher.fireDownloaded(metadata);
+        return new DownloadResult(metadata, content);
+    }
+
+    /** Notifies listeners that delivering a file failed; used by {@link ZipDownloadService}. */
+    void fireDownloadFailed(FileMetadata metadata, Throwable cause) {
+        eventPublisher.fireDownloadFailed(metadata, cause);
     }
 
     /**

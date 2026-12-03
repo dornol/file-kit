@@ -87,6 +87,19 @@ All notable changes to this project are documented in this file.
   plus the source dimensions. Both come from a 64 px sample; the encoder
   matches the BlurHash reference output. The Spring starter registers it,
   limited by `file-kit.image-max-pixels`.
+- `ZipDownloadService` streams several stored files as one ZIP. `prepare`
+  looks up every file, enforces `ZipDownloadOptions` limits (1000 files and
+  4 GiB by default; new `ZIP_LIMIT_EXCEEDED` key) and assigns unique, safe
+  entry names before the response is committed; `write` streams them through
+  `FileDownloadService` (decryption, checksum verification, events). Under the
+  default `ZipFailurePolicy.ABORT` any failure leaves the archive without its
+  central directory, so it never opens with files silently missing;
+  `SKIP_UNAVAILABLE` leaves out files that cannot be opened and lists them in
+  an error report entry. `FileResponseBuilder.zip(filename)` builds the
+  response headers. The starter registers the service.
+- `FileEventListener.onDownloadFailed` fires when a file's content cannot be
+  opened for download, and for each failed file in a ZIP download.
+  `FileKitMetrics` counts it as `file.kit.download.failures`.
 - `file-kit.temp-directory` property, applied to upload, download, copy/move,
   `SpringDownloadService` and WebFlux uploads; startup fails if the directory
   is missing or not writable. `SpringDownloadService.Builder#tempDirectory` and

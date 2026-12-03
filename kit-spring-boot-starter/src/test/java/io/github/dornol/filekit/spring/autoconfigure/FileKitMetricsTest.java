@@ -3,12 +3,15 @@ package io.github.dornol.filekit.spring.autoconfigure;
 import io.github.dornol.filekit.domain.FileFormat;
 import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
+import io.github.dornol.filekit.storage.FileStorageException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,6 +52,33 @@ class FileKitMetricsTest {
         assertNotNull(summary);
         assertEquals(1, summary.count());
         assertEquals(1024.0, summary.totalAmount());
+    }
+
+    @Test
+    void onDownloadFailed_countsByReason() {
+        FileMetadata m = metadata(TestStorage.S3, "photos", 10);
+        metrics.onDownloadFailed(m, new FileStorageException(FileStorageException.DOWNLOAD_FAILED, "x"));
+        metrics.onDownloadFailed(m, new FileStorageException(FileStorageException.DOWNLOAD_FAILED, "y"));
+        metrics.onDownloadFailed(m, new IOException("reset"));
+        metrics.onDownloadFailed(m, new IllegalStateException("bug"));
+
+        Counter storage = registry.find("file.kit.download.failures")
+                .tag("storageType", "S3").tag("bucket", "photos")
+                .tag("reason", FileStorageException.DOWNLOAD_FAILED).counter();
+        assertNotNull(storage);
+        assertEquals(2.0, storage.count());
+        assertEquals(1.0, registry.find("file.kit.download.failures").tag("reason", "io").counter().count());
+        assertEquals(1.0, registry.find("file.kit.download.failures").tag("reason", "other").counter().count());
+    }
+
+    @Test
+    void onDownloadFailed_withoutBucketTag() {
+        FileKitMetrics noBucket = new FileKitMetrics(registry);
+        noBucket.onDownloadFailed(metadata(TestStorage.LOCAL, "b", 1), new IOException("x"));
+
+        Counter counter = registry.find("file.kit.download.failures").tag("storageType", "LOCAL").counter();
+        assertNotNull(counter);
+        assertNull(counter.getId().getTag("bucket"));
     }
 
     @Test
