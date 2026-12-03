@@ -12,6 +12,8 @@ import io.github.dornol.filekit.image.ExifStripper;
 import io.github.dornol.filekit.image.ImageFormatConverter;
 import io.github.dornol.filekit.image.ImageIOExifStripper;
 import io.github.dornol.filekit.image.ImageIOFormatConverter;
+import io.github.dornol.filekit.image.ImageIOPlaceholderGenerator;
+import io.github.dornol.filekit.image.ImagePlaceholderGenerator;
 import io.github.dornol.filekit.image.ImageIOMetadataExtractor;
 import io.github.dornol.filekit.image.ImageIOResizer;
 import io.github.dornol.filekit.image.ImageIOWatermarker;
@@ -549,6 +551,19 @@ public class FileKitAutoConfiguration {
     public ImageFormatConverter imageFormatConverter(FileKitProperties properties) {
         log.debug("Registering default ImageIOFormatConverter");
         return new ImageIOFormatConverter(properties.getImageMaxPixels());
+    }
+
+    /**
+     * Default {@link ImagePlaceholderGenerator} (dominant color and BlurHash).
+     *
+     * @param properties file-kit configuration properties
+     * @return the bean
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ImagePlaceholderGenerator imagePlaceholderGenerator(FileKitProperties properties) {
+        log.debug("Registering default ImageIOPlaceholderGenerator");
+        return new ImageIOPlaceholderGenerator(properties.getImageMaxPixels());
     }
 
     /**

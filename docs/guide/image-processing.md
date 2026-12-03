@@ -14,6 +14,7 @@ Standalone image utilities. Not integrated into the upload flow — call directl
 | Crop | `ImageCropper` | `ImageIOCropper` |
 | EXIF strip | `ExifStripper` | `ImageIOExifStripper` |
 | Format convert | `ImageFormatConverter` | `ImageIOFormatConverter` |
+| Placeholder (dominant color, BlurHash) | `ImagePlaceholderGenerator` | `ImageIOPlaceholderGenerator` |
 
 All defaults are auto-registered by the Spring Boot starter and overridable with your own `@Bean`.
 
@@ -183,6 +184,40 @@ ConvertResult result = converter.convert(pngBytes, ConvertOption.of("jpeg"));
 // Custom quality
 ConvertResult hq = converter.convert(pngBytes, ConvertOption.of("jpeg", 0.95f));
 ```
+
+## Placeholder (dominant color, BlurHash)
+
+Values a client shows in place of an image while the image loads. Compute them
+once at upload time, store them with your file metadata, and return them in
+file listings.
+
+- **Dominant color**: the most common color as `#rrggbb`. Paint the image's box
+  with it, as image search results do.
+- **[BlurHash](https://blurha.sh)**: a short string (28 characters by default)
+  that client libraries (JS, Swift, Kotlin, ...) decode into a blurred preview.
+
+```java
+@Autowired ImagePlaceholderGenerator placeholderGenerator;
+
+ImagePlaceholder p = placeholderGenerator.generate(imageBytes);
+p.dominantColor(); // "#7a8b5c"
+p.blurHash();      // "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+p.width();         // source width, for the aspect ratio when decoding
+p.height();
+
+// More detail: up to 9 x 9 components (longer hash)
+ImagePlaceholder detailed = placeholderGenerator.generate(imageBytes, new PlaceholderOption(5, 4));
+```
+
+- Both values come from a copy scaled down to at most 64 px on its longer side,
+  so the cost after decoding does not depend on the image size. The image is
+  still decoded once, under the usual pixel limit.
+- Dominant color: pixels are grouped by color (4 bits per channel) and the
+  largest group's average is returned. Pixels under 50% opacity are ignored; a
+  fully transparent image yields `#ffffff`.
+- BlurHash has no alpha channel: transparent areas are composited over white.
+- The BlurHash encoding follows the reference implementation and is checked
+  against reference output in the tests.
 
 ## Custom implementation
 

@@ -81,6 +81,12 @@ All notable changes to this project are documented in this file.
   size is checked against the image pixel limit first. The Spring starter
   registers it when PDFBox is on the classpath, limited by
   `file-kit.image-max-pixels`.
+- `ImagePlaceholderGenerator` SPI and `ImageIOPlaceholderGenerator` compute an
+  image's placeholder for loading states: its dominant color (`#rrggbb`) and
+  its [BlurHash](https://blurha.sh) (1-9 components per axis, 4x3 by default),
+  plus the source dimensions. Both come from a 64 px sample; the encoder
+  matches the BlurHash reference output. The Spring starter registers it,
+  limited by `file-kit.image-max-pixels`.
 - `file-kit.temp-directory` property, applied to upload, download, copy/move,
   `SpringDownloadService` and WebFlux uploads; startup fails if the directory
   is missing or not writable. `SpringDownloadService.Builder#tempDirectory` and
