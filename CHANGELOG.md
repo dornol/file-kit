@@ -180,6 +180,11 @@ All notable changes to this project are documented in this file.
 - CI now runs the starter tests on Spring Boot 3.5 as well
   (`-PbootTestVersion=3.5.16`); auto-configuration tests verify the Boot 4-only
   storage health indicator is skipped on Boot 3.
+- `./gradlew japicmp` checks kit-core and the starter for binary and source
+  incompatibilities against the last release (0.2.3 on Maven Central), and CI
+  runs it. Intended breaks are listed in `build.gradle.kts`
+  (`japicmpAccepted`); auto-configuration classes are excluded, as their
+  `@Bean` methods are not API.
 
 ## [0.2.3] - 2026-08-13
 
