@@ -6,6 +6,9 @@ import io.github.dornol.filekit.image.ExifStripper;
 import io.github.dornol.filekit.image.ImageFormatConverter;
 import io.github.dornol.filekit.image.ImageMetadata;
 import io.github.dornol.filekit.image.ImageMetadataExtractor;
+import io.github.dornol.filekit.image.ImagePlaceholder;
+import io.github.dornol.filekit.image.ImagePlaceholderGenerator;
+import io.github.dornol.filekit.image.PlaceholderOption;
 import io.github.dornol.filekit.image.ImageResizer;
 import io.github.dornol.filekit.image.ImageWatermarker;
 import io.github.dornol.filekit.image.ResizeOption;
@@ -38,19 +41,22 @@ public class ImageController {
     private final ImageWatermarker watermarker;
     private final ExifStripper exifStripper;
     private final ImageFormatConverter formatConverter;
+    private final ImagePlaceholderGenerator placeholderGenerator;
 
     public ImageController(ImageMetadataExtractor metadataExtractor,
                            ImageResizer resizer,
                            ThumbnailGenerator thumbnailGenerator,
                            ImageWatermarker watermarker,
                            ExifStripper exifStripper,
-                           ImageFormatConverter formatConverter) {
+                           ImageFormatConverter formatConverter,
+                           ImagePlaceholderGenerator placeholderGenerator) {
         this.metadataExtractor = metadataExtractor;
         this.resizer = resizer;
         this.thumbnailGenerator = thumbnailGenerator;
         this.watermarker = watermarker;
         this.exifStripper = exifStripper;
         this.formatConverter = formatConverter;
+        this.placeholderGenerator = placeholderGenerator;
     }
 
     @PostMapping("/metadata")
@@ -140,6 +146,23 @@ public class ImageController {
 
         return buildImageResponse(result.data(), result.metadata(),
                 "converted." + result.metadata().format());
+    }
+
+    @PostMapping("/placeholder")
+    public ResponseEntity<Map<String, Object>> placeholder(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "componentsX", defaultValue = "4") int componentsX,
+            @RequestParam(value = "componentsY", defaultValue = "3") int componentsY
+    ) throws IOException {
+        ImagePlaceholder placeholder = placeholderGenerator.generate(
+                file.getBytes(), new PlaceholderOption(componentsX, componentsY));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("width", placeholder.width());
+        result.put("height", placeholder.height());
+        result.put("dominantColor", placeholder.dominantColor());
+        result.put("blurHash", placeholder.blurHash());
+        return ResponseEntity.ok(result);
     }
 
     private ResponseEntity<byte[]> buildImageResponse(byte[] data, ImageMetadata metadata, String filename) {

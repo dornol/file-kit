@@ -40,6 +40,7 @@ PdfMetadataExtractor pdfExtractor = new PdfBoxMetadataExtractor();
 PdfThumbnailGenerator pdfThumbnails = new PdfBoxThumbnailGenerator();
 ExifStripper exifStripper = new ImageIOExifStripper();
 ImageFormatConverter formatConverter = new ImageIOFormatConverter();
+ImagePlaceholderGenerator placeholderGenerator = new ImageIOPlaceholderGenerator();
 ArchiveMetadataExtractor archiveExtractor = new ZipArchiveMetadataExtractor();
 FileEncryptor encryptor = new NoOpFileEncryptor();  // or your custom implementation
 ```
@@ -174,6 +175,7 @@ MinIO console: `http://localhost:9001` (minioadmin / minioadmin).
 | `/image/watermark` | POST | Text watermark |
 | `/image/strip-exif` | POST | Strip EXIF |
 | `/image/convert` | POST | Format conversion |
+| `/image/placeholder` | POST | Dominant color + BlurHash |
 | `/pdf/metadata` | POST | PDF metadata |
 | `/pdf/thumbnail` | POST | PDF page thumbnail |
 | `/archive/metadata` | POST | ZIP archive metadata |

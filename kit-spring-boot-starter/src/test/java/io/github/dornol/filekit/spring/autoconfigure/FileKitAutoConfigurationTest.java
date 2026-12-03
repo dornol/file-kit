@@ -12,6 +12,10 @@ import io.github.dornol.filekit.image.ExifStripper;
 import io.github.dornol.filekit.image.ImageFormatConverter;
 import io.github.dornol.filekit.image.ImageIOExifStripper;
 import io.github.dornol.filekit.image.ImageIOFormatConverter;
+import io.github.dornol.filekit.image.ImageIOPlaceholderGenerator;
+import io.github.dornol.filekit.image.ImagePlaceholder;
+import io.github.dornol.filekit.image.ImagePlaceholderGenerator;
+import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.image.ImageIOMetadataExtractor;
 import io.github.dornol.filekit.image.ImageIOResizer;
 import io.github.dornol.filekit.image.ImageIOWatermarker;
@@ -41,9 +45,14 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FileKitAutoConfigurationTest {
 
@@ -338,7 +347,53 @@ class FileKitAutoConfigurationTest {
                 });
     }
 
+    // ── ImagePlaceholderGenerator bean ─────────────────────────────
+
+    @Test
+    void registersDefaultImagePlaceholderGenerator() {
+        contextRunner.run(context -> {
+            assertThat(context).hasSingleBean(ImagePlaceholderGenerator.class);
+            assertThat(context.getBean(ImagePlaceholderGenerator.class))
+                    .isInstanceOf(ImageIOPlaceholderGenerator.class);
+        });
+    }
+
+    @Test
+    void imagePlaceholderGenerator_honorsImageMaxPixels() throws IOException {
+        BufferedImage image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        byte[] png = out.toByteArray();
+        contextRunner
+                .withPropertyValues("file-kit.image-max-pixels=99")
+                .run(context -> {
+                    ImagePlaceholderGenerator generator = context.getBean(ImagePlaceholderGenerator.class);
+                    assertThatThrownBy(() -> generator.generate(png))
+                            .isInstanceOfSatisfying(FileStorageException.class, e ->
+                                    assertThat(e.getMessageKey()).isEqualTo(FileStorageException.IMAGE_TOO_LARGE));
+                });
+    }
+
+    @Test
+    void userDefinedImagePlaceholderGenerator_takesPriority() {
+        contextRunner
+                .withUserConfiguration(CustomPlaceholderConfig.class)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ImagePlaceholderGenerator.class);
+                    assertThat(context.getBean(ImagePlaceholderGenerator.class))
+                            .isSameAs(context.getBean("customPlaceholderGenerator"));
+                });
+    }
+
     // ── Test configurations ─────────────────────────────────────────
+
+    @Configuration
+    static class CustomPlaceholderConfig {
+        @Bean
+        ImagePlaceholderGenerator customPlaceholderGenerator() {
+            return (imageBytes, option) -> new ImagePlaceholder(1, 1, "#000000", "00000");
+        }
+    }
 
     @Configuration
     static class CustomDetectorConfig {
