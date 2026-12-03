@@ -19,10 +19,15 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -373,6 +378,75 @@ class PdfBoxThumbnailGeneratorTest {
 
             assertEquals(FileStorageException.PDF_PROCESSING_FAILED, e.getMessageKey());
             assertTrue(e.getMessage().contains("Invalid page size"), e.getMessage());
+        }
+    }
+
+    @Nested
+    class EdgeCases {
+
+        @Test
+        void zeroHeightCropBox_throwsPdfProcessingFailed() throws IOException {
+            byte[] bytes;
+            try (PDDocument document = new PDDocument()) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                page.setCropBox(new PDRectangle(0, 0, 100, 0));
+                document.addPage(page);
+                bytes = save(document);
+            }
+
+            FileStorageException e = assertThrows(FileStorageException.class,
+                    () -> generator.generate(bytes, ThumbnailOption.defaults()));
+
+            assertEquals(FileStorageException.PDF_PROCESSING_FAILED, e.getMessageKey());
+        }
+
+        @Test
+        void inputStream_isNotClosed() throws IOException {
+            byte[] bytes = pdf(new PageSpec(PDRectangle.A4, Color.RED));
+            boolean[] closed = {false};
+            InputStream in = new ByteArrayInputStream(bytes) {
+                @Override
+                public void close() throws IOException {
+                    closed[0] = true;
+                    super.close();
+                }
+            };
+
+            generator.generate(in, ThumbnailOption.defaults());
+
+            assertFalse(closed[0], "the caller owns the stream");
+        }
+
+        @Test
+        void bmpOutput_isSupported() throws IOException {
+            byte[] bytes = pdf(new PageSpec(new PDRectangle(100, 50), Color.BLUE));
+
+            ResizeResult result = generator.generate(bytes, new ThumbnailOption(40, "bmp", 0.5f));
+
+            assertEquals("bmp", result.metadata().format());
+            assertEquals('B', result.data()[0]);
+            assertEquals('M', result.data()[1]);
+            assertColorNear(Color.BLUE, decode(result).getRGB(20, 10));
+        }
+
+        @Test
+        void sameGenerator_isSafeAcrossThreads() throws Exception {
+            byte[] red = pdf(new PageSpec(PDRectangle.A4, Color.RED));
+            byte[] blue = pdf(new PageSpec(new PDRectangle(300, 300), Color.BLUE));
+            ExecutorService pool = Executors.newFixedThreadPool(4);
+            try {
+                List<Future<ResizeResult>> futures = new ArrayList<>();
+                for (int i = 0; i < 16; i++) {
+                    byte[] input = i % 2 == 0 ? red : blue;
+                    futures.add(pool.submit(() -> generator.generate(input, ThumbnailOption.ofSize(50))));
+                }
+                for (int i = 0; i < futures.size(); i++) {
+                    ResizeResult result = futures.get(i).get();
+                    assertColorNear(i % 2 == 0 ? Color.RED : Color.BLUE, decode(result).getRGB(20, 20));
+                }
+            } finally {
+                pool.shutdownNow();
+            }
         }
     }
 
