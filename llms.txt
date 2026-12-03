@@ -15,7 +15,7 @@ file-kit treats file storage as an infrastructure layer: lifecycle management (s
 - [File upload annotation](docs/guide/file-upload.md): `@ValidMultipartFile`, image dimension checks, WebFlux `FilePart`.
 - [Upload/download/delete services](docs/guide/download.md): Service flow, virus scan, transactional callback, range requests, pre-signed URLs, `FileResponseBuilder`, MVC + WebFlux examples.
 - [Storage SPI](docs/guide/storage-spi.md): `FileStorage` contract, `LocalFileStorage`, `InMemoryFileStorage`, multi-backend routing.
-- [S3 storage](docs/guide/s3-storage.md): Full S3 / MinIO / R2 reference implementation.
+- [S3 storage](docs/guide/s3-storage.md): Full S3 / MinIO / R2 reference implementation; recipe for direct-to-S3 presigned uploads ingested through `FileUploadService`.
 - [Batch operations](docs/guide/batch-operations.md): Batch upload / delete, copy / move, ZIP listing, existence, rename.
 - [Orphan cleanup](docs/guide/orphan-cleanup.md): `OrphanScanner` finds stored objects without metadata; deletion is the application's decision.
 - [Storage quota](docs/guide/quota.md): `QuotaPolicy` + `QuotaUsageProvider` SPI.
