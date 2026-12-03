@@ -57,10 +57,10 @@ Fifteen focused PDCA cycles that close every outstanding item from the internal 
 implementation 'io.github.dornol:file-kit-spring-boot-starter:0.2.3'
 
 // Optional: for better MIME detection
-implementation 'org.apache.tika:tika-core:3.3.1'
+implementation 'org.apache.tika:tika-core:4.2.0'  // 3.x also supported
 
-// Optional: for PDF metadata extraction
-implementation 'org.apache.pdfbox:pdfbox:3.0.7'
+// Optional: for PDF metadata extraction and page thumbnails
+implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 ```
 
 ```xml
@@ -298,7 +298,8 @@ All internal streams and temporary files are properly closed/deleted on both suc
 - Java 17+
 - Jakarta Validation 3.x (for annotation-based validation)
 - Spring Boot 3.x / 4.x (for the starter module; CI runs the starter tests on both). The storage health indicator requires Spring Boot 4.
-- Apache PDFBox 3.x (optional, for PDF metadata extraction)
+- Apache PDFBox 3.x (optional, for PDF metadata extraction and page thumbnails)
+- Apache Tika 3.x / 4.x (optional, for broader MIME detection)
 
 ## License
 

@@ -13,7 +13,7 @@ Extract metadata from PDF documents and render page thumbnails via Apache PDFBox
 Add PDFBox to your dependencies:
 
 ```groovy
-implementation 'org.apache.pdfbox:pdfbox:3.0.7'
+implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 ```
 
 The Spring Boot starter auto-registers `PdfBoxMetadataExtractor` (`PdfMetadataExtractor`) and `PdfBoxThumbnailGenerator` (`PdfThumbnailGenerator`) when PDFBox is present.
