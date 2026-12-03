@@ -177,6 +177,35 @@ class ZipDownloadServiceTest {
         }
 
         @Test
+        void samePlan_canBeWrittenAgain() throws IOException {
+            file("k1", "a.txt", "alpha");
+            ZipDownloadPlan plan = service.prepare(List.of("k1"), ZipDownloadOptions.defaults());
+
+            ByteArrayOutputStream first = new ByteArrayOutputStream();
+            ByteArrayOutputStream second = new ByteArrayOutputStream();
+            service.write(plan, first);
+            service.write(plan, second);
+
+            assertEquals(readZip(first.toByteArray()), readZip(second.toByteArray()));
+        }
+
+        @Test
+        void flushesTheCallersStream() throws IOException {
+            file("k1", "a.txt", "alpha");
+            int[] flushes = {0};
+            OutputStream out = new ByteArrayOutputStream() {
+                @Override
+                public void flush() {
+                    flushes[0]++;
+                }
+            };
+
+            service.write(service.prepare(List.of("k1"), ZipDownloadOptions.defaults()), out);
+
+            assertTrue(flushes[0] > 0);
+        }
+
+        @Test
         void firesDownloadedPerFile() throws IOException {
             FileMetadata a = file("k1", "a.txt", "alpha");
             FileMetadata b = file("k2", "b.txt", "bravo");
@@ -494,6 +523,29 @@ class ZipDownloadServiceTest {
 
             assertEquals(10, plan.totalBytes());
             assertEquals(10L, plan.options().maxTotalBytes());
+        }
+
+        @Test
+        void hugeSizes_cannotOverflowPastTheLimit() {
+            // Two sizes whose sum overflows long to a negative number
+            for (String key : List.of("h1", "h2")) {
+                metadataByKey.put(key, new FileMetadata(key, key + ".bin", Long.MAX_VALUE / 2 + 1, "abc", TEXT,
+                        new FileLocation("bucket", "obj-" + key, StorageType.LOCAL)));
+            }
+            ZipDownloadOptions unlimited = ZipDownloadOptions.defaults().withMaxTotalBytes(Long.MAX_VALUE);
+
+            FileStorageException e = assertThrows(FileStorageException.class,
+                    () -> service.prepare(List.of("h1", "h2"), unlimited));
+
+            assertEquals(FileStorageException.ZIP_LIMIT_EXCEEDED, e.getMessageKey());
+        }
+
+        @Test
+        void singleFileOverLimit_fails() {
+            file("k1", "a.txt", "12345678901");
+
+            assertThrows(FileStorageException.class,
+                    () -> service.prepare(List.of("k1"), ZipDownloadOptions.defaults().withMaxTotalBytes(10)));
         }
 
         @Test

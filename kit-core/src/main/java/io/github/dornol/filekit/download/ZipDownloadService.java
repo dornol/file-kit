@@ -119,11 +119,12 @@ public class ZipDownloadService {
         for (ZipEntryRequest request : requests) {
             Objects.requireNonNull(request, "request");
             FileMetadata metadata = downloadService.lookup(request.fileKey());
-            totalBytes += metadata.size();
-            if (totalBytes > options.maxTotalBytes()) {
+            // Compared as "size > remaining" so that huge sizes cannot overflow the sum past the limit.
+            if (metadata.size() > options.maxTotalBytes() - totalBytes) {
                 throw new FileStorageException(FileStorageException.ZIP_LIMIT_EXCEEDED,
                         "ZIP download exceeds the limit of " + options.maxTotalBytes() + " bytes");
             }
+            totalBytes += metadata.size();
             String requested = request.entryName() != null ? request.entryName() : metadata.name();
             entries.add(new ZipDownloadPlan.Entry(metadata, names.claim(requested)));
         }
