@@ -1,5 +1,6 @@
 package io.github.dornol.filekit.storage;
 
+import io.github.dornol.filekit.domain.FileFormat;
 import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.io.BoundedInputStream;
@@ -8,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.stream.Stream;
 
 /**
  * Abstraction for a file storage backend (e.g. local filesystem, S3, GCS).
@@ -137,6 +139,68 @@ public interface FileStorage {
      */
     default long storedSize(FileMetadata metadata) {
         return -1;
+    }
+
+    /**
+     * Lists every object stored in a bucket, including objects no metadata
+     * refers to (orphans), for {@code OrphanScanner}.
+     *
+     * <p>The stream may page through the backend lazily and hold resources
+     * (directory handles, connections): close it, for example with
+     * try-with-resources. Objects whose key file-kit could not have written
+     * (not a valid {@link FileLocation}, such as S3 folder markers) may be
+     * left out. The default throws {@link UnsupportedOperationException}.</p>
+     *
+     * @param bucket the bucket to list
+     * @return the bucket's objects, in no particular order; empty if the
+     *         bucket does not exist
+     * @throws UnsupportedOperationException if this storage cannot list objects
+     * @throws FileStorageException if listing fails
+     * @since 0.2.4
+     */
+    default Stream<StoredObject> listObjects(String bucket) {
+        throw new UnsupportedOperationException(
+                "Listing objects is not supported by " + getClass().getSimpleName());
+    }
+
+    /**
+     * Opens a stored object by its location alone, for objects without
+     * metadata (for example orphans found by {@link #listObjects(String)}).
+     *
+     * <p>The default calls {@link #load(FileMetadata)} with placeholder
+     * metadata that carries only the location: its key is the object key and
+     * its name, size, checksum and format are dummies. Override it if your
+     * {@code load} reads anything other than {@link FileMetadata#location()}.</p>
+     *
+     * @param location the object's location
+     * @return the stored bytes (encrypted when encryption is on)
+     * @throws FileStorageException if the object cannot be read
+     * @since 0.2.4
+     */
+    default InputStream loadObject(FileLocation location) {
+        return load(placeholderMetadata(location));
+    }
+
+    /**
+     * Deletes a stored object by its location alone, for objects without
+     * metadata (for example orphans found by {@link #listObjects(String)}).
+     *
+     * <p>The default calls {@link #delete(FileMetadata)} with placeholder
+     * metadata that carries only the location, as {@link #loadObject} does.
+     * Override it if your {@code delete} reads anything other than
+     * {@link FileMetadata#location()}.</p>
+     *
+     * @param location the object's location
+     * @throws FileStorageException if the object cannot be deleted
+     * @since 0.2.4
+     */
+    default void deleteObject(FileLocation location) {
+        delete(placeholderMetadata(location));
+    }
+
+    private static FileMetadata placeholderMetadata(FileLocation location) {
+        return new FileMetadata(location.objectKey(), "object", 0, "unknown",
+                new FileFormat("application/octet-stream", "bin", "application"), location);
     }
 
 }

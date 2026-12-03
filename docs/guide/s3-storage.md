@@ -150,6 +150,18 @@ public class S3FileStorage implements FileStorage {
         }
     }
 
+    // Optional: lists the bucket for OrphanScanner (orphan-cleanup.md). The
+    // paginator is lazy; the example module also maps errors on later pages
+    // to LIST_FAILED and returns an empty stream for a missing bucket.
+    @Override
+    public Stream<StoredObject> listObjects(String bucket) {
+        return s3Client.listObjectsV2Paginator(ListObjectsV2Request.builder().bucket(bucket).build())
+                .contents().stream()
+                .filter(o -> !o.key().endsWith("/"))   // skip folder markers
+                .map(o -> new StoredObject(new FileLocation(bucket, o.key(), StorageType.S3),
+                        o.size(), o.lastModified()));
+    }
+
     // Optional: lets copy/move check quotas before a storage-side copy.
     @Override
     public long storedSize(FileMetadata metadata) {

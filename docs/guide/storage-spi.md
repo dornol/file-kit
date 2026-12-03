@@ -123,6 +123,8 @@ Implement `FileStorage` to integrate with any backend. Five methods:
 | `generatePresignedUrl(FileMetadata, Duration)` | Time-limited direct URL (throws `UnsupportedOperationException` by default) |
 | `copy(FileMetadata, String, String)` | Optional (0.2.4+): copy an object inside the backend, e.g. S3 `CopyObject`; returns `null` by default |
 | `storedSize(FileMetadata)` | Optional (0.2.4+): stored object size in bytes; returns `-1` (unknown) by default |
+| `listObjects(String bucket)` | Optional (0.2.4+): `Stream<StoredObject>` of every object in the bucket, for [orphan cleanup](orphan-cleanup.md); throws `UnsupportedOperationException` by default |
+| `loadObject(FileLocation)` / `deleteObject(FileLocation)` | Optional (0.2.4+): read / delete an object without metadata; the defaults call `load` / `delete` with location-only placeholder metadata |
 
 Errors should be wrapped in `FileStorageException` with appropriate message keys (`UPLOAD_FAILED`, `DOWNLOAD_FAILED`, `DELETE_FAILED`, `PRESIGNED_URL_FAILED`).
 
@@ -146,6 +148,22 @@ objects above 5 GiB), and file-kit streams as before.
 - `LocalFileStorage` and `InMemoryFileStorage` implement both methods. The
   [S3 example](s3-storage.md) uses `CopyObject` and `HeadObject`.
 
+### Object listing (`listObjects`)
+
+`listObjects(bucket)` returns a `Stream<StoredObject>` (location, stored
+size, last-modified time) of every object in the bucket, referenced or not.
+
+- The stream may page lazily and hold resources: callers close it
+  (`OrphanScanner` does).
+- Return an empty stream for a missing bucket; wrap failures in
+  `FileStorageException(LIST_FAILED)`.
+- Leave out keys file-kit could not have written (not a valid
+  `FileLocation`, such as S3 folder markers).
+- `lastModified` must be the object's real write time: it drives the orphan
+  grace period.
+- If your `load`/`delete` read anything besides `metadata.location()`,
+  override `loadObject`/`deleteObject` too.
+
 ### `loadRange` default
 
 `FileStorage` provides a default `loadRange(metadata, start, end)` that skips to the start offset and wraps the stream with `BoundedInputStream` for efficient partial reads — override for backends that support native range queries (e.g. S3 `Range` header).
@@ -167,7 +185,7 @@ public final class MyStorage implements FileStorage, StorageHealthCheck {
 }
 ```
 
-With the Spring Boot starter and Actuator, these probes are exposed through the standard health endpoint. Storages that do not implement the SPI remain supported and are reported as passive checks. File-kit does not perform automatic orphan cleanup because deletion requires application-specific metadata lifecycle and object-listing policies.
+With the Spring Boot starter and Actuator, these probes are exposed through the standard health endpoint. Storages that do not implement the SPI remain supported and are reported as passive checks. File-kit never deletes orphans automatically; `OrphanScanner` finds them and the application decides (see [orphan-cleanup.md](orphan-cleanup.md)).
 
 ```java
 public enum StorageType { LOCAL, S3 }

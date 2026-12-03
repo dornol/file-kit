@@ -20,6 +20,7 @@ import io.github.dornol.filekit.spring.download.SpringDownloadService;
 import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageResolver;
 import io.github.dornol.filekit.storage.FileUploadCommand;
+import io.github.dornol.filekit.orphan.OrphanScanner;
 import io.github.dornol.filekit.transfer.FileTransferService;
 import io.github.dornol.filekit.upload.FileUploadService;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.ClassUtils;
 
+import java.time.Duration;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -164,6 +166,41 @@ class FileKitStorageAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(FileTransferService.class);
                 });
+    }
+
+    @Test
+    void orphanScanner_registered_withRepositoryAndStorage_defaultGracePeriod() {
+        contextRunner
+                .withUserConfiguration(RepositoryOnlyConfig.class, FileStorageConfig.class)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(OrphanScanner.class);
+                    assertThat(context.getBean(OrphanScanner.class).gracePeriod())
+                            .isEqualTo(OrphanScanner.DEFAULT_GRACE_PERIOD);
+                });
+    }
+
+    @Test
+    void orphanScanner_usesConfiguredGracePeriod() {
+        contextRunner
+                .withUserConfiguration(RepositoryOnlyConfig.class, FileStorageConfig.class)
+                .withPropertyValues("file-kit.orphan-grace-period=3h")
+                .run(context -> assertThat(context.getBean(OrphanScanner.class).gracePeriod())
+                        .isEqualTo(Duration.ofHours(3)));
+    }
+
+    @Test
+    void orphanScanner_negativeGracePeriod_failsStartup() {
+        contextRunner
+                .withUserConfiguration(RepositoryOnlyConfig.class, FileStorageConfig.class)
+                .withPropertyValues("file-kit.orphan-grace-period=-1h")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void orphanScanner_notRegistered_withoutStorage() {
+        contextRunner
+                .withUserConfiguration(RepositoryOnlyConfig.class)
+                .run(context -> assertThat(context).doesNotHaveBean(OrphanScanner.class));
     }
 
     // ── QuotaChecker bean conditions ────────────────────────────────

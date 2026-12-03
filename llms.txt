@@ -17,6 +17,7 @@ file-kit treats file storage as an infrastructure layer: lifecycle management (s
 - [Storage SPI](docs/guide/storage-spi.md): `FileStorage` contract, `LocalFileStorage`, `InMemoryFileStorage`, multi-backend routing.
 - [S3 storage](docs/guide/s3-storage.md): Full S3 / MinIO / R2 reference implementation.
 - [Batch operations](docs/guide/batch-operations.md): Batch upload / delete, copy / move, ZIP listing, existence, rename.
+- [Orphan cleanup](docs/guide/orphan-cleanup.md): `OrphanScanner` finds stored objects without metadata; deletion is the application's decision.
 - [Storage quota](docs/guide/quota.md): `QuotaPolicy` + `QuotaUsageProvider` SPI.
 - [Encryption at rest](docs/guide/encryption.md): `FileEncryptor` SPI, dedup preservation.
 - [Lifecycle events](docs/guide/lifecycle-events.md): `FileEventListener` (upload / download / delete / copy / move / rename / `onUploadFailed`).

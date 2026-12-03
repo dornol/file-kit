@@ -12,8 +12,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
 
 import io.github.dornol.filekit.storage.FileStorageException;
+import io.github.dornol.filekit.storage.StoredObject;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -472,5 +478,109 @@ class LocalFileStorageTest {
                 new FileLocation("bucket", "nope.txt", StorageType.LOCAL));
         FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.storedSize(missing));
         assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
+
+    private List<StoredObject> list(LocalFileStorage target, String bucket) {
+        try (Stream<StoredObject> s = target.listObjects(bucket)) {
+            return s.sorted(Comparator.comparing(o -> o.location().objectKey())).toList();
+        }
+    }
+
+    @Test
+    void listObjects_listsFilesWithSlashKeysSizeAndModifiedTime() throws IOException {
+        LocalFileStorage hashed = new LocalFileStorage(tempDir, StorageType.LOCAL, ObjectKeyStrategy.hashPrefixed(2));
+        FileLocation nested = hashed.upload(FileUploadCommand.ofBytes(
+                "abcd1234-5678-9abc-def0-1234567890ab", "f.pdf", "12345".getBytes(), "application/pdf", "pdf", "docs"));
+        FileLocation flat = storage.upload(FileUploadCommand.ofBytes(
+                "flat", "f.txt", "1".getBytes(), "text/plain", "txt", "docs"));
+        Instant modified = Instant.parse("2026-01-02T03:04:05Z");
+        Files.setLastModifiedTime(tempDir.resolve("docs/flat.txt"), FileTime.from(modified));
+
+        List<StoredObject> objects = list(storage, "docs");
+
+        assertEquals(2, objects.size());
+        assertEquals(nested, objects.get(0).location());
+        assertEquals(5, objects.get(0).size());
+        assertEquals(new StoredObject(flat, 1, modified), objects.get(1));
+    }
+
+    @Test
+    void listObjects_includesLeftoverUploadTempFiles() throws IOException {
+        Files.createDirectories(tempDir.resolve("bucket"));
+        Files.writeString(tempDir.resolve("bucket/.upload-123.tmp"), "partial");
+
+        List<StoredObject> objects = list(storage, "bucket");
+
+        assertEquals(1, objects.size());
+        assertEquals(".upload-123.tmp", objects.get(0).location().objectKey());
+    }
+
+    @Test
+    void listObjects_missingBucket_empty() {
+        assertTrue(list(storage, "absent").isEmpty());
+    }
+
+    @Test
+    void listObjects_invalidBucket_rejected() {
+        assertThrows(IllegalArgumentException.class, () -> storage.listObjects(".."));
+        assertThrows(IllegalArgumentException.class, () -> storage.listObjects("a/b"));
+    }
+
+    @Test
+    void listObjects_doesNotFollowSymlinks() throws IOException {
+        Path outsideDir = Files.createTempDirectory("file-kit-outside");
+        Files.writeString(outsideDir.resolve("secret.txt"), "secret");
+        Path bucketDir = Files.createDirectories(tempDir.resolve("bucket"));
+        Files.writeString(bucketDir.resolve("real.txt"), "x");
+        Path dirLink = bucketDir.resolve("linked-dir");
+        Path fileLink = bucketDir.resolve("linked.txt");
+        Path bucketLink = tempDir.resolve("linked-bucket");
+        Files.createSymbolicLink(dirLink, outsideDir);
+        Files.createSymbolicLink(fileLink, outsideDir.resolve("secret.txt"));
+        Files.createSymbolicLink(bucketLink, outsideDir);
+        try {
+            List<StoredObject> objects = list(storage, "bucket");
+            assertEquals(1, objects.size());
+            assertEquals("real.txt", objects.get(0).location().objectKey());
+            assertTrue(list(storage, "linked-bucket").isEmpty());
+        } finally {
+            Files.deleteIfExists(dirLink);
+            Files.deleteIfExists(fileLink);
+            Files.deleteIfExists(bucketLink);
+            Files.deleteIfExists(outsideDir.resolve("secret.txt"));
+            Files.deleteIfExists(outsideDir);
+        }
+    }
+
+    @Test
+    void listObjects_skipsNamesThatAreNotValidKeys() throws IOException {
+        Path bucketDir = Files.createDirectories(tempDir.resolve("bucket"));
+        Files.writeString(bucketDir.resolve("ok.txt"), "x");
+        Files.writeString(bucketDir.resolve("bad\\name.txt"), "x");
+
+        List<StoredObject> objects = list(storage, "bucket");
+
+        assertEquals(1, objects.size());
+        assertEquals("ok.txt", objects.get(0).location().objectKey());
+    }
+
+    @Test
+    void deleteObject_deletesByLocation() {
+        FileLocation location = storage.upload(FileUploadCommand.ofBytes(
+                "gone", "f.txt", "1".getBytes(), "text/plain", "txt", "bucket"));
+
+        storage.deleteObject(location);
+
+        assertFalse(Files.exists(tempDir.resolve("bucket/gone.txt")));
+    }
+
+    @Test
+    void loadObject_readsByLocation() throws IOException {
+        FileLocation location = storage.upload(FileUploadCommand.ofBytes(
+                "read", "f.txt", "abc".getBytes(), "text/plain", "txt", "bucket"));
+
+        try (InputStream is = storage.loadObject(location)) {
+            assertArrayEquals("abc".getBytes(), is.readAllBytes());
+        }
     }
 }

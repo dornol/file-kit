@@ -37,6 +37,18 @@ class FileKitPropertiesTest {
             .withConfiguration(AutoConfigurations.of(FileKitAutoConfiguration.class));
 
     @Test
+    void orphanGracePeriod_defaultAndValidation() {
+        FileKitProperties props = new FileKitProperties();
+        assertThat(props.getOrphanGracePeriod()).isEqualTo(Duration.ofHours(24));
+        props.setOrphanGracePeriod(Duration.ZERO);
+        assertThat(props.getOrphanGracePeriod()).isZero();
+        assertThatThrownBy(() -> props.setOrphanGracePeriod(Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> props.setOrphanGracePeriod(null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void defaultMaxUploadSize_isZero() {
         FileKitProperties props = new FileKitProperties();
         assertThat(props.getMaxUploadSize()).isEqualTo(0L);

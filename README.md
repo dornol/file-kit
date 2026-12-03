@@ -125,6 +125,7 @@ file-kit:
   temp-directory: /var/lib/app/file-kit-tmp  # temp files for upload/encryption/decryption/copy/WebFlux parts (default: system temp; must exist)
   encryption-required: false             # fail startup without a custom FileEncryptor
   metrics-include-bucket: false          # include bucket in metric tags (default: false)
+  orphan-grace-period: 24h               # OrphanScanner ignores younger objects (default: 24h)
 ```
 
 For a deployment-oriented configuration template, see
@@ -144,6 +145,7 @@ non-encrypted deployment.
 | Pluggable storage SPI | `FileStorage`, `LocalFileStorage`, `InMemoryFileStorage`, `ObjectKeyStrategy` | [storage-spi.md](docs/guide/storage-spi.md) |
 | S3 / MinIO / R2 reference implementation | `S3FileStorage` (example) | [s3-storage.md](docs/guide/s3-storage.md) |
 | Batch upload / delete, copy / move, ZIP listing, rename | `FileTransferService`, `FileRenameService`, `ArchiveMetadataExtractor` | [batch-operations.md](docs/guide/batch-operations.md) |
+| Orphan cleanup (objects without metadata) | `OrphanScanner`, `FileStorage.listObjects` | [orphan-cleanup.md](docs/guide/orphan-cleanup.md) |
 | Storage quota | `QuotaPolicy`, `QuotaUsageProvider`, `QuotaChecker` | [quota.md](docs/guide/quota.md) |
 | At-rest encryption | `FileEncryptor` | [encryption.md](docs/guide/encryption.md) |
 | Lifecycle events | `FileEventListener`, `FileEventPublisher` | [lifecycle-events.md](docs/guide/lifecycle-events.md) |
@@ -165,6 +167,7 @@ Registered by `kit-spring-boot-starter` when the listed conditions are met. All 
 | `FileDeleteService` | `FileMetadataRepository` + `FileStorageResolver` |
 | `FileTransferService` | `FileMetadataRepository` + `FileStorageResolver` |
 | `FileRenameService` | `FileMetadataRepository` |
+| `OrphanScanner` | `FileMetadataRepository` + `FileStorageResolver` (grace period: `file-kit.orphan-grace-period`) |
 | `SpringDownloadService` | `FileMetadataRepository` + `FileStorageResolver` |
 | `ImageMetadataExtractor` | Always (`ImageIOMetadataExtractor` default) |
 | `ImageResizer` | Always (`ImageIOResizer` default) |
@@ -202,7 +205,7 @@ No configuration needed — just add the actuator dependency. Exported to any co
 
 When `spring-boot-starter-actuator` is on the classpath, file-kit registers a `fileKitStorage` health indicator for `FileStorage` beans. Storages implementing the optional `StorageHealthCheck` SPI are actively probed; other storages are reported as available without an active probe. The built-in local storage checks that its base directory exists and is readable/writable. The example S3 storage uses `ListBuckets`, so its IAM role needs permission for that operation.
 
-The library does not automatically delete orphaned objects. Safe cleanup requires a repository lifecycle/status contract and a storage listing contract, which are intentionally left to an application-specific maintenance job.
+Orphaned objects (stored objects without metadata) are never deleted automatically. `OrphanScanner` finds them (objects older than a grace period that no metadata refers to) and deletes one only when the application asks; see [orphan-cleanup.md](docs/guide/orphan-cleanup.md).
 
 ## Security Considerations
 
