@@ -54,6 +54,15 @@ All notable changes to this project are documented in this file.
   M4A/M4B/M4P → `audio/mp4`, M4V → `video/x-m4v`, QuickTime → `video/quicktime`,
   3GPP → `video/3gpp`/`video/3gpp2`. Allow-lists that accepted these files as
   `video/mp4` must list the specific type.
+- `FileKitAutoConfiguration` `@Bean` methods that now read `FileKitProperties`
+  (`imageResizer`, `imageCropper`, `imageRotator`, `imageWatermarker`,
+  `exifStripper`, `imageFormatConverter`, `springDownloadService`,
+  `fileTransferService`) take it as an extra parameter. Bean names and types
+  are unchanged; only code that calls these factory methods directly needs
+  updating.
+- `ChecksumVerifyingInputStream.skip(long)` declares `IOException`, like
+  `InputStream.skip`. Callers using the concrete type outside an
+  `IOException`-handling context must now handle it.
 
 ### Added
 - `file-kit.temp-directory` property, applied to upload, download, copy/move,
