@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 
 class FileEventPublisherTest {
@@ -87,6 +88,25 @@ class FileEventPublisherTest {
         void fireRenamed_callsListener() {
             publisher.fireRenamed(metadata, metadata2);
             verify(listener).onRenamed(metadata, metadata2);
+        }
+
+        @Test
+        void fireDownloadFailed_callsListener() {
+            RuntimeException cause = new RuntimeException("boom");
+            publisher.fireDownloadFailed(metadata, cause);
+            verify(listener).onDownloadFailed(metadata, cause);
+        }
+
+        @Test
+        void fireDownloadFailed_listenerExceptionSwallowed() {
+            doThrow(new IllegalStateException("listener bug")).when(listener).onDownloadFailed(any(), any());
+            assertDoesNotThrow(() -> publisher.fireDownloadFailed(metadata, new RuntimeException("boom")));
+        }
+
+        @Test
+        void defaultOnDownloadFailed_isNoOp() {
+            FileEventListener defaults = new FileEventListener() { };
+            assertDoesNotThrow(() -> defaults.onDownloadFailed(metadata, new RuntimeException("boom")));
         }
     }
 

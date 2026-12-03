@@ -96,6 +96,17 @@ public class FileEventPublisher {
         dispatch("onUploadFailed", listener -> listener.onUploadFailed(metadata, cause));
     }
 
+    /**
+     * Notifies listeners of {@link FileEventListener#onDownloadFailed}.
+     *
+     * @param metadata metadata of the file that could not be delivered
+     * @param cause    why delivery failed
+     * @since 0.2.4
+     */
+    public void fireDownloadFailed(FileMetadata metadata, Throwable cause) {
+        dispatch("onDownloadFailed", listener -> listener.onDownloadFailed(metadata, cause));
+    }
+
     private void dispatch(String eventName, Consumer<FileEventListener> action) {
         for (FileEventListener listener : listeners) {
             try {

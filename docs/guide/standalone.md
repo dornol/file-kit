@@ -169,6 +169,7 @@ MinIO console: `http://localhost:9001` (minioadmin / minioadmin).
 | `/files/batch` | DELETE | Batch delete |
 | `/files/batch-copy` | POST | Batch copy |
 | `/files/batch-move` | POST | Batch move |
+| `/files/zip` | POST | Several files as one ZIP |
 | `/image/metadata` | POST | Image metadata |
 | `/image/resize` | POST | Resize |
 | `/image/thumbnail` | POST | Thumbnail |

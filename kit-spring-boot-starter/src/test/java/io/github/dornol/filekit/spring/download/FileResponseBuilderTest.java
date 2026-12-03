@@ -376,6 +376,52 @@ class FileResponseBuilderTest {
         }
     }
 
+    // ── ZIP factory ──────────────────────────────────────────────────
+
+    @Nested
+    class ZipFactory {
+
+        @Test
+        void setsZipHeaders_andNoRanges() {
+            ResponseEntity<String> response = FileResponseBuilder.zip("사진 모음.zip").body("data");
+
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE)).isEqualTo("application/zip");
+            assertThat(response.getHeaders().getFirst(HttpHeaders.ACCEPT_RANGES)).isEqualTo("none");
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION))
+                    .startsWith("attachment; ")
+                    .contains("filename*=UTF-8''%EC%82%AC%EC%A7%84%20%EB%AA%A8%EC%9D%8C.zip");
+            assertThat(response.getHeaders().getContentLength()).isEqualTo(-1);
+            assertThat(response.getBody()).isEqualTo("data");
+        }
+
+        @Test
+        void rangeHeader_isIgnored() {
+            ResponseEntity<String> response = FileResponseBuilder.zip("a.zip")
+                    .range("bytes=0-1")
+                    .ifRange("\"x\"")
+                    .contentLength(100)
+                    .body("data");
+
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_RANGE)).isNull();
+        }
+
+        @Test
+        void toResponseBuilder_advertisesNoRanges() {
+            ResponseEntity<Void> response = FileResponseBuilder.zip("a.zip").range("bytes=0-1")
+                    .contentLength(10).toResponseBuilder().build();
+
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getHeaders().getFirst(HttpHeaders.ACCEPT_RANGES)).isEqualTo("none");
+        }
+
+        @Test
+        void nullFilename_isRejected() {
+            assertThatThrownBy(() -> FileResponseBuilder.zip(null)).isInstanceOf(NullPointerException.class);
+        }
+    }
+
     // ── Range request support ────────────────────────────────────────
 
     @Nested

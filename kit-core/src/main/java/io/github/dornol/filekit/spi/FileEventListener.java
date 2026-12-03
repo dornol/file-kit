@@ -97,4 +97,22 @@ public interface FileEventListener {
      * @since 0.1.14
      */
     default void onUploadFailed(FileMetadata metadata, Throwable cause) {}
+
+    /**
+     * Called when a file's content could not be delivered.
+     *
+     * <p>Fired when {@code FileDownloadService.download} finds the metadata
+     * but cannot open the content (storage load or decryption failed), and
+     * when a file in a ZIP download fails, whether it was skipped or aborted
+     * the ZIP. Failures that occur later, while the caller reads a stream
+     * returned by {@code download} (for example a checksum mismatch at the
+     * end of the stream), are not reported here.</p>
+     *
+     * <p>Exceptions thrown from this method are swallowed and logged at WARN.</p>
+     *
+     * @param metadata metadata of the file that could not be delivered
+     * @param cause    why delivery failed
+     * @since 0.2.4
+     */
+    default void onDownloadFailed(FileMetadata metadata, Throwable cause) {}
 }

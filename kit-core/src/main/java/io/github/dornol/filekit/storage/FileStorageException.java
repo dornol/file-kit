@@ -124,4 +124,11 @@ public class FileStorageException extends RuntimeException {
     /** Downloaded file's checksum does not match the stored checksum. */
     public static final String CHECKSUM_MISMATCH = "file-kit.storage.checksum-mismatch";
 
+    /**
+     * A ZIP download request exceeds the configured file count or total size.
+     *
+     * @since 0.2.4
+     */
+    public static final String ZIP_LIMIT_EXCEEDED = "file-kit.storage.zip-limit-exceeded";
+
 }

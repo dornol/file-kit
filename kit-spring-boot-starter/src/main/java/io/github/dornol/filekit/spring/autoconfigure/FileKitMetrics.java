@@ -1,10 +1,13 @@
 package io.github.dornol.filekit.spring.autoconfigure;
 
 import io.github.dornol.filekit.domain.FileMetadata;
+import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.spi.FileEventListener;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
+
+import java.io.IOException;
 
 /**
  * Micrometer metrics collector for file-kit operations.
@@ -61,6 +64,23 @@ public class FileKitMetrics implements FileEventListener {
     @Override
     public void onDownloaded(FileMetadata metadata) {
         counter("downloads", metadata).increment();
+    }
+
+    @Override
+    public void onDownloadFailed(FileMetadata metadata, Throwable cause) {
+        Counter.Builder builder = Counter.builder(PREFIX + "download.failures")
+                .tag("storageType", metadata.location().storageType().name())
+                .tag("reason", reason(cause));
+        if (includeBucket) builder.tag("bucket", metadata.location().bucket());
+        builder.register(registry).increment();
+    }
+
+    /** A low-cardinality failure reason: the message key, or {@code io} / {@code other}. */
+    private static String reason(Throwable cause) {
+        if (cause instanceof FileStorageException e) {
+            return e.getMessageKey();
+        }
+        return cause instanceof IOException ? "io" : "other";
     }
 
     @Override

@@ -144,6 +144,7 @@ non-encrypted deployment.
 | Upload / download / delete services | `FileUploadService`, `FileDownloadService`, `FileDeleteService`, `FileResponseBuilder` | [download.md](docs/guide/download.md) |
 | Pluggable storage SPI | `FileStorage`, `LocalFileStorage`, `InMemoryFileStorage`, `ObjectKeyStrategy` | [storage-spi.md](docs/guide/storage-spi.md) |
 | S3 / MinIO / R2 reference implementation | `S3FileStorage` (example) | [s3-storage.md](docs/guide/s3-storage.md) |
+| Multi-file ZIP download (streamed, limits, failure policies) | `ZipDownloadService`, `FileResponseBuilder.zip` | [zip-download.md](docs/guide/zip-download.md) |
 | Batch upload / delete, copy / move, ZIP listing, rename | `FileTransferService`, `FileRenameService`, `ArchiveMetadataExtractor` | [batch-operations.md](docs/guide/batch-operations.md) |
 | Orphan cleanup (objects without metadata) | `OrphanScanner`, `FileStorage.listObjects` | [orphan-cleanup.md](docs/guide/orphan-cleanup.md) |
 | Storage quota | `QuotaPolicy`, `QuotaUsageProvider`, `QuotaChecker` | [quota.md](docs/guide/quota.md) |
@@ -164,6 +165,7 @@ Registered by `kit-spring-boot-starter` when the listed conditions are met. All 
 | `FileStorageResolver` | At least one `FileStorage` bean |
 | `FileUploadService` | `FileMetadataRepository` + `FileFormatExtractor` + `FileStorageResolver` (+ optional `VirusScanner`) |
 | `FileDownloadService` | `FileMetadataRepository` + `FileStorageResolver` |
+| `ZipDownloadService` | `FileMetadataRepository` + `FileStorageResolver` (uses `FileDownloadService`) |
 | `FileDeleteService` | `FileMetadataRepository` + `FileStorageResolver` |
 | `FileTransferService` | `FileMetadataRepository` + `FileStorageResolver` |
 | `FileRenameService` | `FileMetadataRepository` |
@@ -195,6 +197,7 @@ When `spring-boot-starter-actuator` is on the classpath, file-kit automatically 
 | `file.kit.uploads` | Counter | Upload count (tags: `storageType`, `bucket`) |
 | `file.kit.upload.size` | DistributionSummary | Uploaded file size in bytes |
 | `file.kit.downloads` | Counter | Download count |
+| `file.kit.download.failures` | Counter | Files whose content could not be delivered (extra tag: `reason`) |
 | `file.kit.deletes` | Counter | Delete count |
 | `file.kit.copies` | Counter | Copy count |
 | `file.kit.moves` | Counter | Move count |

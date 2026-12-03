@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -192,6 +193,78 @@ class FileDownloadServiceTest {
 
             assertNotNull(result);
             assertEquals(metadata, result.metadata());
+        }
+
+        @Test
+        void storageLoadFailure_firesOnDownloadFailed_andRethrows() {
+            FileStorageException failure = new FileStorageException(
+                    FileStorageException.DOWNLOAD_FAILED, "object missing");
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(fileStorage);
+            when(fileStorage.load(metadata)).thenThrow(failure);
+
+            FileStorageException thrown = assertThrows(FileStorageException.class,
+                    () -> serviceWithEvents.download("file-key"));
+
+            assertSame(failure, thrown);
+            verify(listener).onDownloadFailed(metadata, failure);
+            verify(listener, never()).onDownloaded(any());
+        }
+
+        @Test
+        void unresolvableStorage_firesOnDownloadFailed() {
+            FileStorageException failure = new FileStorageException(
+                    FileStorageException.STORAGE_NOT_FOUND, "no storage");
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenThrow(failure);
+
+            assertThrows(FileStorageException.class, () -> serviceWithEvents.download("file-key"));
+
+            verify(listener).onDownloadFailed(metadata, failure);
+        }
+
+        @Test
+        void decryptionFailure_firesOnDownloadFailed_andClosesContent() {
+            boolean[] closed = {false};
+            InputStream content = new ByteArrayInputStream("x".getBytes()) {
+                @Override
+                public void close() throws IOException {
+                    closed[0] = true;
+                    super.close();
+                }
+            };
+            FileEncryptor failing = new FileEncryptor() {
+                @Override
+                public void encrypt(InputStream plainInput, OutputStream cipherOutput) {}
+
+                @Override
+                public void decrypt(InputStream cipherInput, OutputStream plainOutput) throws IOException {
+                    throw new IOException("bad key");
+                }
+            };
+            FileDownloadService encrypted = FileDownloadService.builder(metadataRepository, storageResolver)
+                    .fileEncryptor(failing)
+                    .eventPublisher(new FileEventPublisher(List.of(listener))).build();
+            when(metadataRepository.getByKey("file-key")).thenReturn(metadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(fileStorage);
+            when(fileStorage.load(metadata)).thenReturn(content);
+
+            FileStorageException thrown = assertThrows(FileStorageException.class,
+                    () -> encrypted.download("file-key"));
+
+            assertEquals(FileStorageException.DECRYPTION_FAILED, thrown.getMessageKey());
+            assertTrue(closed[0], "the loaded stream must be closed");
+            verify(listener).onDownloadFailed(metadata, thrown);
+        }
+
+        @Test
+        void missingMetadata_doesNotFireOnDownloadFailed() {
+            when(metadataRepository.getByKey("missing")).thenThrow(
+                    new FileStorageException(FileStorageException.FILE_NOT_FOUND, "File not found"));
+
+            assertThrows(FileStorageException.class, () -> serviceWithEvents.download("missing"));
+
+            verify(listener, never()).onDownloadFailed(any(), any());
         }
     }
 

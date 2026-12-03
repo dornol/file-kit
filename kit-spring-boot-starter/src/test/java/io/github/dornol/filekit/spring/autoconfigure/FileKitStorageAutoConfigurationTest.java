@@ -6,6 +6,7 @@ import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.domain.FileSource;
 import io.github.dornol.filekit.download.FileDownloadService;
+import io.github.dornol.filekit.download.ZipDownloadService;
 import io.github.dornol.filekit.event.FileEventPublisher;
 import io.github.dornol.filekit.quota.QuotaChecker;
 import io.github.dornol.filekit.scan.ScanResult;
@@ -63,6 +64,7 @@ class FileKitStorageAutoConfigurationTest {
             assertThat(context).doesNotHaveBean(FileStorageResolver.class);
             assertThat(context).doesNotHaveBean(FileUploadService.class);
             assertThat(context).doesNotHaveBean(FileDownloadService.class);
+            assertThat(context).doesNotHaveBean(ZipDownloadService.class);
             assertThat(context).doesNotHaveBean(FileDeleteService.class);
             assertThat(context).doesNotHaveBean(SpringDownloadService.class);
             assertThat(context).doesNotHaveBean(HEALTH_INDICATOR_BEAN);
@@ -108,6 +110,7 @@ class FileKitStorageAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(FileStorageResolver.class);
                     assertThat(context).hasSingleBean(FileDownloadService.class);
+                    assertThat(context).hasSingleBean(ZipDownloadService.class);
                     assertThat(context).hasSingleBean(FileDeleteService.class);
                     assertThat(context).hasSingleBean(SpringDownloadService.class);
                     assertThat(context).doesNotHaveBean(FileUploadService.class);
