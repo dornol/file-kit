@@ -26,6 +26,8 @@ import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -836,6 +838,300 @@ class FileResponseBuilderTest {
 
             String cd = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
             assertThat(cd).contains("filename=\"a\\\"b\\\\c.txt\"");
+        }
+    }
+
+    // ── Conditional requests (ETag / Last-Modified) ──────────────────
+
+    @Nested
+    class ConditionalRequests {
+
+        private static final Instant MODIFIED = Instant.parse("2026-01-02T03:04:05Z");
+        private static final String MODIFIED_HTTP = "Fri, 02 Jan 2026 03:04:05 GMT";
+
+        private Resource content() {
+            return new ByteArrayResource("0123456789".getBytes(StandardCharsets.UTF_8));
+        }
+
+        private FileMetadata metadata(String checksum) {
+            return new FileMetadata("key", "a.txt", 10, checksum,
+                    new FileFormat("text/plain", "txt", "text"),
+                    new FileLocation("bucket", "key.txt", S.LOCAL));
+        }
+
+        @Test
+        void metadataFactories_setStrongETagFromChecksum() {
+            assertThat(FileResponseBuilder.download(metadata("abc123")).body(content())
+                    .getHeaders().getETag()).isEqualTo("\"abc123\"");
+            assertThat(FileResponseBuilder.inline(metadata("abc123")).body(content())
+                    .getHeaders().getETag()).isEqualTo("\"abc123\"");
+        }
+
+        @Test
+        void checksumNotUsableAsTag_noETag() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("a\"b")).body(content());
+            assertThat(response.getHeaders().getETag()).isNull();
+            ResponseEntity<Resource> nonAscii = FileResponseBuilder.download(metadata("체크섬")).body(content());
+            assertThat(nonAscii.getHeaders().getETag()).isNull();
+        }
+
+        @Test
+        void filenameFactories_haveNoETagOrLastModified() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt").body(content());
+            assertThat(response.getHeaders().getETag()).isNull();
+            assertThat(response.getHeaders().getLastModified()).isEqualTo(-1);
+        }
+
+        @Test
+        void eTagNull_removesChecksumTag() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .eTag(null)
+                    .ifNoneMatch("\"abc\"")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getHeaders().getETag()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"v1", "\"v1\"", "W/\"v1\""})
+        void eTag_acceptsUnquotedQuotedAndWeak(String value) {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt").eTag(value).body(content());
+            assertThat(response.getHeaders().getETag()).isEqualTo(value.equals("v1") ? "\"v1\"" : value);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a b", "a\"b", "\"a", "\"a\"b", "\"a\", \"b\"", "W/\"a", "é"})
+        void eTag_invalidValue_rejected(String value) {
+            FileResponseBuilder builder = FileResponseBuilder.download("a.txt");
+            assertThatThrownBy(() -> builder.eTag(value)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void lastModified_sentAtSecondPrecision() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt")
+                    .lastModified(MODIFIED.plusMillis(789))
+                    .body(content());
+            assertThat(response.getHeaders().getLastModified()).isEqualTo(MODIFIED.toEpochMilli());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"abc\"", "W/\"abc\"", "\"x\", \"abc\"", "\"x\",W/\"abc\"", "*", " * "})
+        void ifNoneMatch_matching_returns304WithValidatorsAndNoBody(String header) {
+            AtomicBoolean closed = new AtomicBoolean();
+            InputStream stream = new ByteArrayInputStream(new byte[10]) {
+                @Override
+                public void close() {
+                    closed.set(true);
+                }
+            };
+            ResponseEntity<Resource> response = FileResponseBuilder.inline(metadata("abc"))
+                    .lastModified(MODIFIED)
+                    .cache(Duration.ofMinutes(5))
+                    .ifNoneMatch(header)
+                    .body(new InputStreamResource(stream));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(304);
+            assertThat(response.getBody()).isNull();
+            assertThat(response.getHeaders().getETag()).isEqualTo("\"abc\"");
+            assertThat(response.getHeaders().getLastModified()).isEqualTo(MODIFIED.toEpochMilli());
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=300");
+            assertThat(response.getHeaders().getContentLength()).isEqualTo(-1);
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).isNull();
+            assertThat(closed).isTrue();
+        }
+
+        @Test
+        void ifNoneMatch_weakCurrentTag_matchesByWeakComparison() {
+            FileResponseBuilder builder = FileResponseBuilder.download("a.txt")
+                    .eTag("W/\"v1\"")
+                    .ifNoneMatch("\"v1\"");
+            assertThat(builder.isNotModified()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"other\"", "\"abcd\"", "abc", "\"abc", "\"abc\"x", ""})
+        void ifNoneMatch_notMatchingOrMalformed_returnsFullContent(String header) {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .ifNoneMatch(header)
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getBody()).isNotNull();
+        }
+
+        @Test
+        void ifNoneMatch_withoutETag_neverMatchesTags() {
+            assertThat(FileResponseBuilder.download("a.txt").ifNoneMatch("\"abc\"").isNotModified()).isFalse();
+        }
+
+        @Test
+        void ifNoneMatch_takesPrecedenceOverIfModifiedSince() {
+            FileResponseBuilder builder = FileResponseBuilder.download(metadata("abc"))
+                    .lastModified(MODIFIED)
+                    .ifNoneMatch("\"other\"")
+                    .ifModifiedSince(MODIFIED_HTTP);
+            assertThat(builder.isNotModified()).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {MODIFIED_HTTP, "Sat, 03 Jan 2026 00:00:00 GMT",
+                "Friday, 02-Jan-26 03:04:05 GMT", "Mon Jan 12 03:04:05 2026"})
+        void ifModifiedSince_notModifiedSince_returns304(String header) {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt")
+                    .lastModified(MODIFIED.plusMillis(500))
+                    .ifModifiedSince(header)
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(304);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Fri, 02 Jan 2026 03:04:04 GMT", "not a date", ""})
+        void ifModifiedSince_modifiedOrInvalid_returnsFullContent(String header) {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt")
+                    .lastModified(MODIFIED)
+                    .ifModifiedSince(header)
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+        }
+
+        @Test
+        void ifModifiedSince_withoutLastModified_ignored() {
+            assertThat(FileResponseBuilder.download("a.txt").ifModifiedSince(MODIFIED_HTTP).isNotModified())
+                    .isFalse();
+        }
+
+        @Test
+        void ifRange_matchingETag_honoursRange() throws IOException {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=2-4")
+                    .ifRange("\"abc\"")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(206);
+            assertThat(response.getHeaders().getETag()).isEqualTo("\"abc\"");
+            assertThat(new String(response.getBody().getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("234");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"other\"", "W/\"abc\"", "Fri, 02 Jan 2026 03:04:05 GMT", "garbage"})
+        void ifRange_notMatchingETag_sendsFullContent(String header) throws IOException {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=2-4")
+                    .ifRange(header)
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getHeaders().getContentLength()).isEqualTo(10);
+            assertThat(response.getBody().getInputStream().readAllBytes()).hasSize(10);
+        }
+
+        @Test
+        void ifRange_weakCurrentTag_neverMatches() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .eTag("W/\"abc\"")
+                    .range("bytes=2-4")
+                    .ifRange("W/\"abc\"")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+        }
+
+        @Test
+        void ifRange_matchingDate_honoursRange() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt")
+                    .contentLength(10)
+                    .lastModified(MODIFIED)
+                    .range("bytes=0-0")
+                    .ifRange(MODIFIED_HTTP)
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(206);
+        }
+
+        @Test
+        void ifRange_differentDate_sendsFullContent() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download("a.txt")
+                    .contentLength(10)
+                    .lastModified(MODIFIED)
+                    .range("bytes=0-0")
+                    .ifRange("Sat, 03 Jan 2026 00:00:00 GMT")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+        }
+
+        @Test
+        void ifRange_notMatching_unsatisfiableRangeIsNotEvaluated() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=500-600")
+                    .ifRange("\"old\"")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+        }
+
+        @Test
+        void notModified_takesPrecedenceOverRange() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=500-600")
+                    .ifNoneMatch("\"abc\"")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(304);
+        }
+
+        @Test
+        void toResponseBuilder_appliesConditions() {
+            FileResponseBuilder base = FileResponseBuilder.download(metadata("abc"));
+            assertThat(base.ifNoneMatch("\"abc\"").toResponseBuilder().build().getStatusCode().value())
+                    .isEqualTo(304);
+            assertThat(FileResponseBuilder.download(metadata("abc")).range("bytes=0-1").ifRange("\"x\"")
+                    .toResponseBuilder().build().getStatusCode().value()).isEqualTo(200);
+            ResponseEntity<Void> partial = FileResponseBuilder.download(metadata("abc")).range("bytes=0-1")
+                    .toResponseBuilder().build();
+            assertThat(partial.getStatusCode().value()).isEqualTo(206);
+            assertThat(partial.getHeaders().getETag()).isEqualTo("\"abc\"");
+        }
+
+        @Test
+        void unsatisfiableRange_hasNoValidators() {
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=500-600")
+                    .body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(416);
+            assertThat(response.getHeaders().getETag()).isNull();
+        }
+
+        @Test
+        void requestHeaders_readsAllConditionalHeaders() throws IOException {
+            HttpHeaders request = new HttpHeaders();
+            request.add(HttpHeaders.IF_NONE_MATCH, "\"x\"");
+            request.add(HttpHeaders.IF_NONE_MATCH, "\"abc\"");
+            assertThat(FileResponseBuilder.download(metadata("abc")).requestHeaders(request).isNotModified())
+                    .isTrue();
+
+            HttpHeaders since = new HttpHeaders();
+            since.set(HttpHeaders.IF_MODIFIED_SINCE, MODIFIED_HTTP);
+            assertThat(FileResponseBuilder.download("a.txt").lastModified(MODIFIED).requestHeaders(since)
+                    .isNotModified()).isTrue();
+
+            HttpHeaders ranged = new HttpHeaders();
+            ranged.set(HttpHeaders.RANGE, "bytes=1-2");
+            ranged.set(HttpHeaders.IF_RANGE, "\"abc\"");
+            ResponseEntity<Resource> response = FileResponseBuilder.download(metadata("abc"))
+                    .requestHeaders(ranged).body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(206);
+            assertThat(new String(response.getBody().getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("12");
+        }
+
+        @Test
+        void requestHeaders_replacesEarlierValues() {
+            FileResponseBuilder builder = FileResponseBuilder.download(metadata("abc"))
+                    .range("bytes=0-1")
+                    .ifNoneMatch("\"abc\"")
+                    .requestHeaders(new HttpHeaders());
+            ResponseEntity<Resource> response = builder.body(content());
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+        }
+
+        @Test
+        void requestHeaders_null_rejected() {
+            FileResponseBuilder builder = FileResponseBuilder.download("a.txt");
+            assertThatThrownBy(() -> builder.requestHeaders(null)).isInstanceOf(NullPointerException.class);
         }
     }
 }
