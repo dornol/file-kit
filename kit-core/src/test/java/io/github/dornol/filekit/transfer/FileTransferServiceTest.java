@@ -11,20 +11,24 @@ import io.github.dornol.filekit.storage.FileStorage;
 import io.github.dornol.filekit.storage.FileStorageException;
 import io.github.dornol.filekit.storage.FileStorageResolver;
 import io.github.dornol.filekit.storage.FileUploadCommand;
+import io.github.dornol.filekit.storage.memory.InMemoryFileStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -611,6 +615,194 @@ class FileTransferServiceTest {
             FileTransferService svc = FileTransferService.builder(metadataRepository, storageResolver)
                     .eventPublisher(new FileEventPublisher(List.of(listener))).build();
             assertNotNull(svc);
+        }
+    }
+
+    // ── Storage-side copy (same storage instance) ─────────────────────
+
+    @Nested
+    class StorageSideCopy {
+
+        private final FileLocation copiedLocation = new FileLocation("target-bucket", "copied.txt", StorageType.LOCAL);
+
+        private void sameStorage() {
+            when(metadataRepository.getByKey("source-key")).thenReturn(sourceMetadata);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(sourceStorage);
+            when(sourceStorage.load(sourceMetadata)).thenReturn(new ByteArrayInputStream("hello".getBytes()));
+            when(sourceStorage.upload(any(FileUploadCommand.class)))
+                    .thenReturn(new FileLocation("target-bucket", "streamed.txt", StorageType.LOCAL));
+            when(metadataRepository.save(any(FileMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void storageCopies_contentNotStreamed() {
+            sameStorage();
+            ArgumentCaptor<String> newKey = ArgumentCaptor.forClass(String.class);
+            when(sourceStorage.copy(eq(sourceMetadata), newKey.capture(), eq("target-bucket")))
+                    .thenReturn(copiedLocation);
+
+            FileMetadata copied = service.copy("source-key", StorageType.LOCAL, "target-bucket");
+
+            assertEquals(newKey.getValue(), copied.key());
+            assertEquals(copiedLocation, copied.location());
+            assertEquals("checksum123", copied.checksum());
+            assertEquals(5, copied.size());
+            verify(sourceStorage, never()).load(any());
+            verify(sourceStorage, never()).upload(any());
+            verify(metadataRepository).save(copied);
+        }
+
+        @Test
+        void storageDeclines_fallsBackToStreaming() {
+            sameStorage();
+            when(sourceStorage.copy(any(), any(), any())).thenReturn(null);
+
+            FileMetadata copied = service.copy("source-key", StorageType.LOCAL, "target-bucket");
+
+            assertEquals("streamed.txt", copied.location().objectKey());
+            verify(sourceStorage).copy(eq(sourceMetadata), eq(copied.key()), eq("target-bucket"));
+            verify(sourceStorage).upload(any(FileUploadCommand.class));
+        }
+
+        @Test
+        void differentStorages_neverAskStorageToCopy() {
+            setupCopyMocks();
+
+            service.copy("source-key", StorageType.S3, "target-bucket");
+
+            verify(sourceStorage, never()).copy(any(), any(), any());
+            verify(targetStorage, never()).copy(any(), any(), any());
+            verify(targetStorage).upload(any(FileUploadCommand.class));
+        }
+
+        @Test
+        void storageCopyFailure_propagatesWithoutSave() {
+            sameStorage();
+            when(sourceStorage.copy(any(), any(), any()))
+                    .thenThrow(new FileStorageException(FileStorageException.COPY_FAILED, "boom"));
+
+            FileStorageException e = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.LOCAL, "target-bucket"));
+
+            assertEquals(FileStorageException.COPY_FAILED, e.getMessageKey());
+            verify(sourceStorage, never()).upload(any());
+            verify(metadataRepository, never()).save(any());
+        }
+
+        @Test
+        void storageCopyUnexpectedFailure_wrappedAsCopyFailed() {
+            sameStorage();
+            IllegalStateException cause = new IllegalStateException("sdk");
+            when(sourceStorage.copy(any(), any(), any())).thenThrow(cause);
+
+            FileStorageException e = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.LOCAL, "target-bucket"));
+
+            assertEquals(FileStorageException.COPY_FAILED, e.getMessageKey());
+            assertEquals(cause, e.getCause());
+        }
+
+        @Test
+        void saveFailureAfterStorageCopy_deletesCopy() {
+            sameStorage();
+            when(sourceStorage.copy(any(), any(), any())).thenReturn(copiedLocation);
+            RuntimeException saveFailure = new RuntimeException("db down");
+            when(metadataRepository.save(any(FileMetadata.class))).thenThrow(saveFailure);
+
+            FileStorageException e = assertThrows(FileStorageException.class,
+                    () -> service.copy("source-key", StorageType.LOCAL, "target-bucket"));
+
+            assertEquals(FileStorageException.COPY_FAILED, e.getMessageKey());
+            assertEquals(saveFailure, e.getCause());
+            ArgumentCaptor<FileMetadata> deleted = ArgumentCaptor.forClass(FileMetadata.class);
+            verify(sourceStorage).delete(deleted.capture());
+            assertEquals(copiedLocation, deleted.getValue().location());
+            verify(sourceStorage, never()).delete(sourceMetadata);
+        }
+
+        @Test
+        void move_storageCopy_thenDeletesSource() {
+            sameStorage();
+            when(sourceStorage.copy(any(), any(), any())).thenReturn(copiedLocation);
+
+            FileMetadata moved = service.move("source-key", StorageType.LOCAL, "target-bucket");
+
+            assertEquals(copiedLocation, moved.location());
+            verify(sourceStorage, never()).load(any());
+            verify(metadataRepository).deleteByKey("source-key");
+            verify(sourceStorage).delete(sourceMetadata);
+        }
+
+        @Test
+        void inMemoryStorage_copyAndMoveEndToEnd() throws Exception {
+            InMemoryFileStorage memory = new InMemoryFileStorage(StorageType.LOCAL);
+            FileLocation location = memory.upload(FileUploadCommand.ofBytes(
+                    "source-key", "test.txt", "hello".getBytes(), "text/plain", "txt", "source-bucket"));
+            FileMetadata source = new FileMetadata("source-key", "test.txt", 5, "checksum123",
+                    sourceMetadata.format(), location);
+            when(metadataRepository.getByKey("source-key")).thenReturn(source);
+            when(storageResolver.resolve(StorageType.LOCAL)).thenReturn(memory);
+            when(metadataRepository.save(any(FileMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            FileMetadata copied = service.copy("source-key", StorageType.LOCAL, "target-bucket");
+            FileMetadata moved = service.move("source-key", StorageType.LOCAL, "archive");
+
+            try (InputStream c = memory.load(copied); InputStream m = memory.load(moved)) {
+                assertArrayEquals("hello".getBytes(), c.readAllBytes());
+                assertArrayEquals("hello".getBytes(), m.readAllBytes());
+            }
+            assertEquals(copied.key() + ".txt", copied.location().objectKey());
+            assertEquals("archive", moved.location().bucket());
+            assertEquals(2, memory.size(), "source removed by move");
+        }
+
+        @Nested
+        class WithQuota {
+
+            QuotaChecker quotaChecker = mock(QuotaChecker.class);
+            FileTransferService serviceWithQuota = FileTransferService.builder(metadataRepository, storageResolver)
+                    .quotaChecker(quotaChecker).build();
+
+            @Test
+            void knownStoredSize_checkedBeforeStorageCopy() {
+                sameStorage();
+                when(sourceStorage.storedSize(sourceMetadata)).thenReturn(42L);
+                when(sourceStorage.copy(any(), any(), any())).thenReturn(copiedLocation);
+
+                serviceWithQuota.copy("source-key", StorageType.LOCAL, "target-bucket");
+
+                var order = inOrder(quotaChecker, sourceStorage);
+                order.verify(quotaChecker).check(StorageType.LOCAL, "target-bucket", 42L);
+                order.verify(sourceStorage).copy(any(), any(), any());
+                verify(sourceStorage, never()).load(any());
+            }
+
+            @Test
+            void quotaExceeded_storageNotAskedToCopy() {
+                sameStorage();
+                when(sourceStorage.storedSize(sourceMetadata)).thenReturn(42L);
+                doThrow(new FileStorageException(FileStorageException.QUOTA_EXCEEDED, "Quota exceeded"))
+                        .when(quotaChecker).check(StorageType.LOCAL, "target-bucket", 42L);
+
+                FileStorageException e = assertThrows(FileStorageException.class,
+                        () -> serviceWithQuota.copy("source-key", StorageType.LOCAL, "target-bucket"));
+
+                assertEquals(FileStorageException.QUOTA_EXCEEDED, e.getMessageKey());
+                verify(sourceStorage, never()).copy(any(), any(), any());
+                verify(sourceStorage, never()).upload(any());
+            }
+
+            @Test
+            void unknownStoredSize_streamsAndChecksActualSize() {
+                sameStorage();
+                when(sourceStorage.storedSize(sourceMetadata)).thenReturn(-1L);
+
+                FileMetadata copied = serviceWithQuota.copy("source-key", StorageType.LOCAL, "target-bucket");
+
+                assertEquals("streamed.txt", copied.location().objectKey());
+                verify(sourceStorage, never()).copy(any(), any(), any());
+                verify(quotaChecker).check(StorageType.LOCAL, "target-bucket", 5L);
+            }
         }
     }
 }

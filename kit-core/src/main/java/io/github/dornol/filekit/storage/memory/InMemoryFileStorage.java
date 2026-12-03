@@ -70,6 +70,32 @@ public class InMemoryFileStorage implements FileStorage {
 
     @Override
     public InputStream load(FileMetadata metadata) {
+        return new ByteArrayInputStream(stored(metadata));
+    }
+
+    /**
+     * Copies the stored bytes to the target key and bucket.
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public FileLocation copy(FileMetadata source, String targetKey, String targetBucket) {
+        byte[] data = stored(source);
+        return upload(new FileUploadCommand(targetKey, source.name(), new ByteArrayInputStream(data),
+                data.length, source.format().mimeType(), source.format().extension(), targetBucket));
+    }
+
+    /**
+     * Returns the number of stored bytes.
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public long storedSize(FileMetadata metadata) {
+        return stored(metadata).length;
+    }
+
+    private byte[] stored(FileMetadata metadata) {
         String storeKey = buildStoreKey(metadata);
         byte[] data = store.get(storeKey);
         if (data == null) {
@@ -77,7 +103,7 @@ public class InMemoryFileStorage implements FileStorage {
             throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
                     "File not found in memory store: " + storeKey);
         }
-        return new ByteArrayInputStream(data);
+        return data;
     }
 
     @Override

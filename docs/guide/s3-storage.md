@@ -127,6 +127,42 @@ public class S3FileStorage implements FileStorage {
                     "Failed to generate pre-signed URL: " + metadata.location().objectKey(), e);
         }
     }
+
+    // Optional: copy/move within S3 without streaming through the application.
+    // CopyObject handles up to 5 GiB; return null above that and file-kit streams.
+    @Override
+    public FileLocation copy(FileMetadata source, String targetKey, String targetBucket) {
+        if (storedSize(source) > 5L * 1024 * 1024 * 1024) {
+            return null;
+        }
+        String objectKey = targetKey + "." + source.format().extension();
+        try {
+            s3Client.copyObject(CopyObjectRequest.builder()
+                    .sourceBucket(source.location().bucket())
+                    .sourceKey(source.location().objectKey())
+                    .destinationBucket(targetBucket)
+                    .destinationKey(objectKey)
+                    .build());
+            return new FileLocation(targetBucket, objectKey, StorageType.S3);
+        } catch (Exception e) {
+            throw new FileStorageException(FileStorageException.COPY_FAILED,
+                    "S3 copy failed: " + source.location().objectKey(), e);
+        }
+    }
+
+    // Optional: lets copy/move check quotas before a storage-side copy.
+    @Override
+    public long storedSize(FileMetadata metadata) {
+        try {
+            return s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(metadata.location().bucket())
+                    .key(metadata.location().objectKey())
+                    .build()).contentLength();
+        } catch (Exception e) {
+            throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
+                    "S3 head failed: " + metadata.location().objectKey(), e);
+        }
+    }
 }
 ```
 

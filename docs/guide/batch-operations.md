@@ -50,6 +50,11 @@ FileMetadata moved = transferService.move(fileKey, StorageType.S3, "archive-buck
 
 Copy preserves original filename, checksum, and format; assigns a new UUID key and storage location. Move performs copy then deletes source — if source deletion fails after a successful copy, throws `FileStorageException(MOVE_FAILED)`.
 
+Content is streamed through a temp file. Within one storage backend (same
+`FileStorage` instance), file-kit first lets the backend copy the object itself
+via `FileStorage.copy` (S3 `CopyObject`, a local file copy); see
+[storage-spi.md](storage-spi.md#storage-side-copy-copy--storedsize).
+
 Quota checking (when configured) applies to the **target** bucket. Copy fires `onCopied`; move fires **only** `onMoved` (never `onCopied`).
 
 ## Batch copy / move

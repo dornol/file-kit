@@ -375,4 +375,102 @@ class LocalFileStorageTest {
             Files.deleteIfExists(outside);
         }
     }
+
+    private FileMetadata storedFile(LocalFileStorage target, String key, byte[] content) {
+        FileLocation location = target.upload(FileUploadCommand.ofBytes(
+                key, "doc.txt", content, "text/plain", "txt", "bucket"));
+        return new FileMetadata(key, "doc.txt", content.length, "chk",
+                new FileFormat("text/plain", "txt", "text"), location);
+    }
+
+    @Test
+    void copy_writesSameBytesUnderTargetKeyAndBucket() throws IOException {
+        FileMetadata source = storedFile(storage, "src", "copy-me".getBytes());
+
+        FileLocation location = storage.copy(source, "dst", "other");
+
+        assertEquals(new FileLocation("other", "dst.txt", StorageType.LOCAL), location);
+        assertArrayEquals("copy-me".getBytes(), Files.readAllBytes(tempDir.resolve("other/dst.txt")));
+        assertTrue(Files.exists(tempDir.resolve("bucket/src.txt")));
+        try (var files = Files.list(tempDir.resolve("other"))) {
+            assertEquals(1, files.count(), "no temp file left behind");
+        }
+    }
+
+    @Test
+    void copy_usesKeyStrategy() {
+        LocalFileStorage hashed = new LocalFileStorage(tempDir, StorageType.LOCAL,
+                ObjectKeyStrategy.hashPrefixed(2));
+        FileMetadata source = storedFile(hashed, "abcd1234-5678-9abc-def0-1234567890ab", "x".getBytes());
+
+        FileLocation location = hashed.copy(source, "ef561234-5678-9abc-def0-1234567890ab", "bucket");
+
+        assertEquals(ObjectKeyStrategy.hashPrefixed(2).resolve("ef561234-5678-9abc-def0-1234567890ab", "txt"),
+                location.objectKey());
+        assertTrue(Files.exists(tempDir.resolve("bucket").resolve(location.objectKey())));
+    }
+
+    @Test
+    void copy_missingSource_fileNotFound() {
+        FileMetadata missing = new FileMetadata("nope", "doc.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("bucket", "nope.txt", StorageType.LOCAL));
+
+        FileStorageException ex = assertThrows(FileStorageException.class,
+                () -> storage.copy(missing, "dst", "bucket"));
+        assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
+
+    @Test
+    void copy_sourceSymlinkOutsideBaseDir_rejected() throws IOException {
+        Path outsideFile = Files.createTempFile("outside", ".txt");
+        Files.writeString(outsideFile, "secret");
+        Path bucketDir = Files.createDirectories(tempDir.resolve("bucket"));
+        Path symlink = bucketDir.resolve("evil.txt");
+        Files.createSymbolicLink(symlink, outsideFile);
+        try {
+            FileMetadata evil = new FileMetadata("evil", "evil.txt", 6, "chk",
+                    new FileFormat("text/plain", "txt", "text"),
+                    new FileLocation("bucket", "evil.txt", StorageType.LOCAL));
+
+            assertThrows(FileStorageException.class, () -> storage.copy(evil, "dst", "bucket"));
+            assertFalse(Files.exists(bucketDir.resolve("dst.txt")));
+        } finally {
+            Files.deleteIfExists(symlink);
+            Files.deleteIfExists(outsideFile);
+        }
+    }
+
+    @Test
+    void copy_targetBucketSymlinkOutsideBaseDir_rejected() throws IOException {
+        FileMetadata source = storedFile(storage, "src", "data".getBytes());
+        Path outsideDir = Files.createTempDirectory("file-kit-outside");
+        Path bucketLink = tempDir.resolve("linked-bucket");
+        Files.createSymbolicLink(bucketLink, outsideDir);
+        try {
+            FileStorageException ex = assertThrows(FileStorageException.class,
+                    () -> storage.copy(source, "dst", "linked-bucket"));
+
+            assertEquals(FileStorageException.UPLOAD_FAILED, ex.getMessageKey());
+            assertFalse(Files.exists(outsideDir.resolve("dst.txt")));
+        } finally {
+            Files.deleteIfExists(bucketLink);
+            Files.deleteIfExists(outsideDir.resolve("dst.txt"));
+            Files.deleteIfExists(outsideDir);
+        }
+    }
+
+    @Test
+    void storedSize_returnsFileSize() {
+        assertEquals(7, storage.storedSize(storedFile(storage, "src", "1234567".getBytes())));
+    }
+
+    @Test
+    void storedSize_missing_fileNotFound() {
+        FileMetadata missing = new FileMetadata("nope", "doc.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("bucket", "nope.txt", StorageType.LOCAL));
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.storedSize(missing));
+        assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
 }

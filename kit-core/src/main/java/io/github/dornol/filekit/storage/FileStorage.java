@@ -3,6 +3,7 @@ package io.github.dornol.filekit.storage;
 import io.github.dornol.filekit.domain.FileLocation;
 import io.github.dornol.filekit.domain.FileMetadata;
 import io.github.dornol.filekit.io.BoundedInputStream;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -89,6 +90,53 @@ public interface FileStorage {
                     "Failed to skip to byte offset " + start, e);
         }
         return new BoundedInputStream(is, end - start + 1);
+    }
+
+    /**
+     * Copies a stored object to a new key and bucket within this storage,
+     * so the caller does not have to stream the content through the
+     * application (for example S3 {@code CopyObject}).
+     *
+     * <p>{@code FileTransferService} calls this for a copy or move whose
+     * source and target are this same storage instance, and falls back to
+     * {@link #load(FileMetadata) load} + {@link #upload(FileUploadCommand)
+     * upload} when it returns {@code null}. The copy must hold the same bytes
+     * as the stored source (encrypted content stays encrypted) and its object
+     * key must derive from {@code targetKey} and the source's extension, as
+     * {@link #upload(FileUploadCommand)} would derive it.</p>
+     *
+     * <p>The default returns {@code null}: copying is not supported. An
+     * implementation may also return {@code null} for objects it cannot copy
+     * natively (for example above a size limit).</p>
+     *
+     * @param source       metadata of the stored object to copy
+     * @param targetKey    file key of the copy
+     * @param targetBucket bucket of the copy
+     * @return the location of the copy, or {@code null} if this storage does
+     *         not copy the object itself
+     * @throws FileStorageException if the copy fails
+     * @since 0.2.4
+     */
+    default @Nullable FileLocation copy(FileMetadata source, String targetKey, String targetBucket) {
+        return null;
+    }
+
+    /**
+     * Returns the size in bytes of the stored object. With encryption this is
+     * larger than {@link FileMetadata#size()}, the plaintext size.
+     *
+     * <p>{@code FileTransferService} uses it to check the target quota before
+     * a {@link #copy(FileMetadata, String, String) storage-side copy}; when it
+     * returns {@code -1} and a quota checker is configured, the copy is
+     * streamed instead. The default returns {@code -1} (unknown).</p>
+     *
+     * @param metadata metadata of the stored object
+     * @return the stored size in bytes, or {@code -1} if unknown
+     * @throws FileStorageException if the object cannot be inspected
+     * @since 0.2.4
+     */
+    default long storedSize(FileMetadata metadata) {
+        return -1;
     }
 
 }

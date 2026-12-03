@@ -153,6 +153,44 @@ public class LocalFileStorage implements FileStorage, StorageHealthCheck {
         }
     }
 
+    /**
+     * Copies the file within the base directory, without the caller's temp
+     * file. The target is written like {@link #upload(FileUploadCommand)}
+     * (temp file, atomic move, same path checks).
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public FileLocation copy(FileMetadata source, String targetKey, String targetBucket) {
+        Path sourcePath = resolveFilePath(source, FileStorageException.COPY_FAILED);
+        validateExistingPath(sourcePath);
+        try (InputStream content = Files.newInputStream(sourcePath)) {
+            return upload(new FileUploadCommand(targetKey, source.name(), content, Files.size(sourcePath),
+                    source.format().mimeType(), source.format().extension(), targetBucket));
+        } catch (IOException e) {
+            log.error("Failed to copy file: {}", sourcePath, e);
+            throw new FileStorageException(FileStorageException.COPY_FAILED,
+                    "Failed to copy file", e);
+        }
+    }
+
+    /**
+     * Returns the file's size on disk.
+     *
+     * @since 0.2.4
+     */
+    @Override
+    public long storedSize(FileMetadata metadata) {
+        Path filePath = resolveFilePath(metadata, FileStorageException.DOWNLOAD_FAILED);
+        validateExistingPath(filePath);
+        try {
+            return Files.size(filePath);
+        } catch (IOException e) {
+            throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
+                    "Failed to read file size", e);
+        }
+    }
+
     @Override
     public String resolveUri(FileMetadata metadata) {
         return resolveFilePath(metadata, FileStorageException.DOWNLOAD_FAILED).toUri().toString();

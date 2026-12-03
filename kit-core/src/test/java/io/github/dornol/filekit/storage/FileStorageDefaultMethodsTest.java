@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -140,5 +141,19 @@ class FileStorageDefaultMethodsTest {
             @Override public void delete(FileMetadata metadata) {}
             @Override public String resolveUri(FileMetadata metadata) { return "test://"; }
         };
+    }
+
+    @Nested
+    class CopyAndStoredSize {
+
+        @Test
+        void copy_defaultReturnsNull() {
+            assertNull(stubStorage(new byte[3]).copy(metadata, "new-key", "bucket"));
+        }
+
+        @Test
+        void storedSize_defaultIsUnknown() {
+            assertEquals(-1, stubStorage(new byte[3]).storedSize(metadata));
+        }
     }
 }
