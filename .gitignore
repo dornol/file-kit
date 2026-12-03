@@ -45,5 +45,5 @@ gradle.properties
 # Claude
 .claude
 
-# bkit session state
-.bkit/
+# dornguard local configuration
+.dornguard.yml
