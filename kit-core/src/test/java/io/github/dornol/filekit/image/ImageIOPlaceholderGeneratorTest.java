@@ -10,6 +10,11 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -192,7 +197,94 @@ class ImageIOPlaceholderGeneratorTest {
     }
 
     @Nested
+    class Sampling {
+
+        private BufferedImage pattern(int width, int height) {
+            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    image.setRGB(x, y, ((x * 4) << 16) | ((y * 25) << 8) | ((x * y) & 0xFF));
+                }
+            }
+            return image;
+        }
+
+        @Test
+        void imageAtSampleSize_isUsedAsIs() throws IOException {
+            BufferedImage image = pattern(64, 10);
+            int[] rgb = image.getRGB(0, 0, 64, 10, null, 0, 64);
+            for (int i = 0; i < rgb.length; i++) {
+                rgb[i] &= 0xFFFFFF;
+            }
+
+            String hash = generator.generate(encode(image, "png")).blurHash();
+
+            assertEquals(BlurHashEncoder.encode(rgb, 64, 10, 4, 3), hash);
+        }
+
+        @Test
+        void sample_scalesDownToSampleSize_neverUp() {
+            int[][] cases = {
+                    // source w, h -> expected sample w, h
+                    {65, 10, 64, 10},
+                    {1000, 500, 64, 32},
+                    {500, 1000, 32, 64},
+                    {64, 64, 64, 64},
+                    {30, 20, 30, 20},
+                    {2000, 1, 64, 1},
+                    {1, 1, 1, 1},
+            };
+            for (int[] c : cases) {
+                BufferedImage sample = ImageIOPlaceholderGenerator.sample(
+                        new BufferedImage(c[0], c[1], BufferedImage.TYPE_INT_RGB));
+                assertEquals(c[2], sample.getWidth(), c[0] + "x" + c[1] + " width");
+                assertEquals(c[3], sample.getHeight(), c[0] + "x" + c[1] + " height");
+                assertEquals(BufferedImage.TYPE_INT_ARGB, sample.getType());
+            }
+        }
+
+        @Test
+        void sample_keepsTransparency() {
+            BufferedImage transparent = new BufferedImage(200, 100, BufferedImage.TYPE_INT_ARGB);
+
+            BufferedImage sample = ImageIOPlaceholderGenerator.sample(transparent);
+
+            assertEquals(0, sample.getRGB(10, 10) >>> 24, "alpha must survive sampling");
+        }
+
+        @Test
+        void sameGenerator_isSafeAcrossThreads() throws Exception {
+            byte[] red = encode(solid(100, 80, Color.RED), "png");
+            byte[] blue = encode(solid(80, 100, Color.BLUE), "png");
+            String redHash = generator.generate(red).blurHash();
+            String blueHash = generator.generate(blue).blurHash();
+            ExecutorService pool = Executors.newFixedThreadPool(4);
+            try {
+                List<Future<ImagePlaceholder>> futures = new ArrayList<>();
+                for (int i = 0; i < 32; i++) {
+                    byte[] input = i % 2 == 0 ? red : blue;
+                    futures.add(pool.submit(() -> generator.generate(input)));
+                }
+                for (int i = 0; i < futures.size(); i++) {
+                    ImagePlaceholder p = futures.get(i).get();
+                    assertEquals(i % 2 == 0 ? redHash : blueHash, p.blurHash());
+                    assertEquals(i % 2 == 0 ? "#ff0000" : "#0000ff", p.dominantColor());
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
+
+    @Nested
     class Errors {
+
+        @Test
+        void nullArguments_areRejected() throws IOException {
+            byte[] png = encode(solid(10, 10, Color.RED), "png");
+            assertThrows(NullPointerException.class, () -> generator.generate(png, null));
+            assertThrows(NullPointerException.class, () -> generator.generate(null, PlaceholderOption.defaults()));
+        }
 
         @Test
         void notAnImage_throwsImageProcessingFailed() {

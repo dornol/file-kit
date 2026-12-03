@@ -3,6 +3,7 @@ package io.github.dornol.filekit.image;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.Objects;
 
 /**
  * Default {@link ImagePlaceholderGenerator} implementation using ImageIO.
@@ -52,6 +53,8 @@ public class ImageIOPlaceholderGenerator implements ImagePlaceholderGenerator {
 
     @Override
     public ImagePlaceholder generate(byte[] imageBytes, PlaceholderOption option) {
+        Objects.requireNonNull(imageBytes, "imageBytes");
+        Objects.requireNonNull(option, "option");
         BufferedImage source = ImageIOUtils.readImage(imageBytes, maxPixels);
         BufferedImage sample = sample(source);
         int w = sample.getWidth();
@@ -65,7 +68,7 @@ public class ImageIOPlaceholderGenerator implements ImagePlaceholderGenerator {
     }
 
     /** Scales the image down (never up) to at most {@link #SAMPLE_SIZE} pixels on its longer side, as ARGB. */
-    private static BufferedImage sample(BufferedImage source) {
+    static BufferedImage sample(BufferedImage source) {
         int srcW = source.getWidth();
         int srcH = source.getHeight();
         double scale = Math.min(1.0, (double) SAMPLE_SIZE / Math.max(srcW, srcH));
