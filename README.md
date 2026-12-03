@@ -151,7 +151,7 @@ non-encrypted deployment.
 | Lifecycle events | `FileEventListener`, `FileEventPublisher` | [lifecycle-events.md](docs/guide/lifecycle-events.md) |
 | Validation rules + i18n error keys | `FileValidationHelper`, `MediaTypeValidator`, `ImageDimensionValidator`, `FileStorageException` | [validation-and-errors.md](docs/guide/validation-and-errors.md) |
 | Image metadata / resize / thumbnail / watermark / rotate / crop / EXIF strip / format convert | `ImageMetadataExtractor`, `ImageResizer`, `ThumbnailGenerator`, `ImageWatermarker`, `ImageRotator`, `ImageCropper`, `ExifStripper`, `ImageFormatConverter` | [image-processing.md](docs/guide/image-processing.md) |
-| PDF metadata | `PdfMetadataExtractor`, `PdfBoxMetadataExtractor` | [pdf-metadata.md](docs/guide/pdf-metadata.md) |
+| PDF metadata / page thumbnail | `PdfMetadataExtractor`, `PdfThumbnailGenerator` | [pdf-metadata.md](docs/guide/pdf-metadata.md) |
 | Async adapters, signed URLs, standalone use | `AsyncFile*Service`, `SignedUrlSigner`, `TempFileBuffer` | [standalone.md](docs/guide/standalone.md) |
 
 ## Auto-configured beans
@@ -179,6 +179,7 @@ Registered by `kit-spring-boot-starter` when the listed conditions are met. All 
 | `ImageFormatConverter` | Always (`ImageIOFormatConverter` default) |
 | `ArchiveMetadataExtractor` | Always (`ZipArchiveMetadataExtractor` default) |
 | `PdfMetadataExtractor` | When Apache PDFBox is on the classpath |
+| `PdfThumbnailGenerator` | When Apache PDFBox is on the classpath (`PdfBoxThumbnailGenerator`, limited by `file-kit.image-max-pixels`) |
 | `FileEncryptor` | Always (`NoOpFileEncryptor` default) |
 | `QuotaChecker` | `QuotaPolicy` + `QuotaUsageProvider` (both required) |
 | `FileEventPublisher` | Always (collects all `FileEventListener` beans) |

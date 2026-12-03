@@ -26,7 +26,7 @@ Topic-focused references. Each page = one concern.
 ## Media processing
 
 - [image-processing.md](image-processing.md) — metadata, resize, thumbnail, watermark, rotate, crop, EXIF strip, format convert.
-- [pdf-metadata.md](pdf-metadata.md) — PDF metadata via Apache PDFBox.
+- [pdf-metadata.md](pdf-metadata.md) — PDF metadata and page thumbnails via Apache PDFBox.
 
 ## Non-Spring usage
 

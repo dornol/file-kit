@@ -37,6 +37,7 @@ ImageRotator rotator = new ImageIORotator();
 ImageCropper cropper = new ImageIOCropper();
 ThumbnailGenerator thumbnailGenerator = new DefaultThumbnailGenerator(resizer);
 PdfMetadataExtractor pdfExtractor = new PdfBoxMetadataExtractor();
+PdfThumbnailGenerator pdfThumbnails = new PdfBoxThumbnailGenerator();
 ExifStripper exifStripper = new ImageIOExifStripper();
 ImageFormatConverter formatConverter = new ImageIOFormatConverter();
 ArchiveMetadataExtractor archiveExtractor = new ZipArchiveMetadataExtractor();
@@ -174,6 +175,7 @@ MinIO console: `http://localhost:9001` (minioadmin / minioadmin).
 | `/image/strip-exif` | POST | Strip EXIF |
 | `/image/convert` | POST | Format conversion |
 | `/pdf/metadata` | POST | PDF metadata |
+| `/pdf/thumbnail` | POST | PDF page thumbnail |
 | `/archive/metadata` | POST | ZIP archive metadata |
 
 ## Related
