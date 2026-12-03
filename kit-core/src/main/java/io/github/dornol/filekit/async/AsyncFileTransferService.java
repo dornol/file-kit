@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.Function;
 
 /**
  * Async wrapper around {@link FileTransferService}. See
@@ -150,7 +151,7 @@ public final class AsyncFileTransferService {
 
     private CompletableFuture<BatchTransferResult> allInParallel(
             Collection<String> fileKeys,
-            java.util.function.Function<String, CompletableFuture<FileMetadata>> op) {
+            Function<String, CompletableFuture<FileMetadata>> op) {
         Objects.requireNonNull(fileKeys, "fileKeys");
         List<CompletableFuture<Entry>> futures = fileKeys.stream()
                 .map(key -> op.apply(key).<Entry>handle((metadata, ex) -> ex == null

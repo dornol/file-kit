@@ -93,6 +93,7 @@ public final class ClamAvVirusScanner implements VirusScanner {
             socket.setSoTimeout(readTimeoutMillis);
             guard = new WriteGuard(socket, readTimeoutMillis);
 
+            // dornguard-ignore java.resource-not-closed -- output only wraps socket.getOutputStream(); the Socket owns that stream and is closed by the enclosing try-with-resources
             DataOutputStream output = new DataOutputStream(
                     new BufferedOutputStream(socket.getOutputStream(), BUFFER_SIZE + Integer.BYTES));
             guard.begin();

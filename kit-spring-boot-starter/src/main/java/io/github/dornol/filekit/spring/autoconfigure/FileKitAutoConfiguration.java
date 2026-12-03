@@ -48,6 +48,7 @@ import io.github.dornol.filekit.upload.FileUploadService;
 import io.github.dornol.filekit.validator.DefaultMediaTypeDetector;
 import io.github.dornol.filekit.validator.FileValidationHelper;
 import io.github.dornol.filekit.validator.MediaTypeDetector;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -601,7 +602,7 @@ public class FileKitAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         @ConditionalOnBean(type = "io.micrometer.core.instrument.MeterRegistry")
-        public FileKitMetrics fileKitMetrics(io.micrometer.core.instrument.MeterRegistry meterRegistry,
+        public FileKitMetrics fileKitMetrics(MeterRegistry meterRegistry,
                                              FileKitProperties properties) {
             log.info("Registering FileKitMetrics (Micrometer, includeBucket={})", properties.isMetricsIncludeBucket());
             return new FileKitMetrics(meterRegistry, properties.isMetricsIncludeBucket());
