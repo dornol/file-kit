@@ -33,7 +33,7 @@ Fifteen focused PDCA cycles that close every outstanding item from the internal 
       .subscribeOn(Schedulers.boundedElastic());
   ```
 - **`ChecksumAlgorithm` enum** — `MessageDigestChecksumCalculator(ChecksumAlgorithm.MD5 | SHA_1 | SHA_256 | SHA_384 | SHA_512)`. `Sha256ChecksumCalculator` retained as a no-arg convenience subclass.
-- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP / DOCX / XLSX / PPTX / APK, PNG, JPEG, GIF, BMP, WebP, OGG, Zstandard, and MP4 / HEIC / HEIF / AVIF / M4A / MOV / 3GPP (by `ftyp` brand).
+- **Magic-byte MIME fallback** — `DefaultMediaTypeDetector` runs a magic-byte sniff before JDK probes. Covers PDF, ZIP (including DOCX / XLSX / PPTX / APK, reported as `application/zip`), PNG, JPEG, GIF, BMP, WebP, OGG, Zstandard, MP4 / HEIC / HEIF / AVIF / M4A / MOV / 3GPP (by `ftyp` brand), and executables (PE, ELF, Mach-O).
 - **`SignedUrlSigner`** (new `url/` package) — HMAC-SHA256 helper for time-limited local-storage download URLs. Constant-time comparison via `MessageDigest.isEqual`. Authorization remains the app's job.
 - **Image rotate / crop** — `ImageRotator` (90°/180°/270° via `RotateAngle` enum) and `ImageCropper` (pixel region with boundary validation).
 - **Batch failure aggregation** — `BatchUploadResult.failureReasons()` / `BatchTransferResult.failureReasons()` / `BatchDeleteResult.failureReasons()` return `Map<String, Integer>` of reason → count.

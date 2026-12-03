@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -174,9 +175,6 @@ class DefaultMediaTypeDetectorTest {
 
     static Stream<Arguments> disguised() {
         return Stream.of(
-                Arguments.of("exe as png", exe(), "evil.png"),
-                Arguments.of("exe as pdf", exe(), "evil.pdf"),
-                Arguments.of("elf as jpg", elf(), "evil.jpg"),
                 Arguments.of("random as png", randomBytes(), "evil.png"),
                 Arguments.of("random as gif", randomBytes(), "evil.gif"),
                 Arguments.of("random as zip", randomBytes(), "evil.zip"),
@@ -193,6 +191,19 @@ class DefaultMediaTypeDetectorTest {
         String detected = detector.detect(filename, new ByteArrayInputStream(content));
 
         assertEquals("application/octet-stream", detected, label);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "evil.png, application/x-msdownload, exe",
+            "evil.pdf, application/x-msdownload, exe",
+            "evil.jpg, application/x-executable, elf"
+    })
+    void executableNamedAsSignatureFormat_detectedAsExecutable(String filename, String expected, String kind)
+            throws IOException {
+        byte[] content = kind.equals("exe") ? exe() : elf();
+
+        assertEquals(expected, detector.detect(filename, new ByteArrayInputStream(content)));
     }
 
     @ParameterizedTest
@@ -217,5 +228,93 @@ class DefaultMediaTypeDetectorTest {
     @Test
     void filenameOnly_withoutContent_stillUsesName() throws IOException {
         assertEquals("image/png", detector.detect("photo.png", null));
+    }
+
+    // ── Executables and binary content under a name's type ──
+
+    private static byte[] windowsExe() {
+        byte[] exe = new byte[64];
+        exe[0] = 'M';
+        exe[1] = 'Z';
+        exe[2] = (byte) 0x90;
+        return exe;
+    }
+
+    private static byte[] withPrefix(int... prefix) {
+        byte[] b = new byte[64];
+        for (int i = 0; i < prefix.length; i++) {
+            b[i] = (byte) prefix[i];
+        }
+        return b;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"report.txt", "data.csv", "page.html", "x.json", "x.xml", "x.svg", "x.js",
+            "x.docx", "x.mp3", "x.exe", "noextension"})
+    void windowsExecutable_detectedAsExecutable_whateverItsName(String filename) throws IOException {
+        assertEquals("application/x-msdownload", detector.detect(filename, new ByteArrayInputStream(windowsExe())));
+    }
+
+    @Test
+    void elfExecutable_detectedAsExecutable() throws IOException {
+        assertEquals("application/x-executable",
+                detector.detect("notes.txt", new ByteArrayInputStream(withPrefix(0x7F, 'E', 'L', 'F', 2, 1, 1))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0xCE, 0xCF})
+    void machOExecutable_detectedAsExecutable(int last) throws IOException {
+        assertEquals("application/x-mach-o-executable",
+                detector.detect("notes.txt", new ByteArrayInputStream(withPrefix(0xFE, 0xED, 0xFA, last))));
+        assertEquals("application/x-mach-o-executable",
+                detector.detect("notes.txt", new ByteArrayInputStream(withPrefix(last, 0xFA, 0xED, 0xFE))));
+    }
+
+    @Test
+    void textStartingWithMZ_isStillText() throws IOException {
+        byte[] text = "MZ Holdings,2024,ok\n".getBytes(StandardCharsets.US_ASCII);
+        assertEquals("text/csv", detector.detect("companies.csv", new ByteArrayInputStream(text)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"report.txt", "data.csv", "page.html", "x.json", "x.xml", "x.svg"})
+    void binaryContent_namedAsText_isOctetStream(String filename) throws IOException {
+        byte[] binary = withPrefix(0x13, 0x37, 0x00, 0x42);
+        assertEquals("application/octet-stream", detector.detect(filename, new ByteArrayInputStream(binary)));
+    }
+
+    @Test
+    void utf16TextWithBom_stillDetectedByName() throws IOException {
+        byte[] bom = {(byte) 0xFF, (byte) 0xFE};
+        byte[] body = "a,b\n".getBytes(StandardCharsets.UTF_16LE);
+        byte[] csv = new byte[bom.length + body.length];
+        System.arraycopy(bom, 0, csv, 0, bom.length);
+        System.arraycopy(body, 0, csv, bom.length, body.length);
+
+        assertEquals("text/csv", detector.detect("data.csv", new ByteArrayInputStream(csv)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"x.docx", "x.xlsx", "x.pptx", "x.odt", "x.jar", "x.doc", "x.xls", "x.ppt"})
+    void officeNames_withoutTheirContainerSignature_areOctetStream(String filename) throws IOException {
+        byte[] other = withPrefix(0x13, 0x37, 0x00, 0x42);
+        assertEquals("application/octet-stream", detector.detect(filename, new ByteArrayInputStream(other)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "x.doc, application/msword",
+            "x.xls, application/vnd.ms-excel",
+            "x.ppt, application/vnd.ms-powerpoint"
+    })
+    void legacyOfficeNames_withOle2Header_detectedByName(String filename, String expected) throws IOException {
+        byte[] ole = withPrefix(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1);
+        assertEquals(expected, detector.detect(filename, new ByteArrayInputStream(ole)));
+    }
+
+    @Test
+    void binaryFormatWithoutKnownSignature_stillDetectedByName() throws IOException {
+        byte[] id3 = withPrefix('I', 'D', '3', 3, 0, 0, 0, 0);
+        assertEquals("audio/mpeg", detector.detect("song.mp3", new ByteArrayInputStream(id3)));
     }
 }

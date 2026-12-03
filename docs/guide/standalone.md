@@ -16,7 +16,10 @@ FileSource source = new FileSource() {
     public boolean isEmpty() { return false; }
 };
 
-boolean validType = helper.isValidMediaType(source, allowedTypes);
+// Allowed types implement SafeMediaType, typically as an enum (see its Javadoc)
+Set<SafeMediaType> allowed = Set.of(AllowedMediaType.JPEG, AllowedMediaType.PNG);
+
+String mediaError = helper.validateMediaTypeAndExtension(source, allowed); // null if valid, else a message key
 boolean validName = helper.isValidFilename(source);
 ```
 

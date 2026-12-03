@@ -18,6 +18,15 @@ All notable changes to this project are documented in this file.
   html, ...) still fall back to the name. Files of signature formats that do
   not start with their signature (e.g. a PDF with leading junk) are now
   rejected by the default detector; use Tika for those.
+- The same bypass remained for formats the default detector had no signature
+  for: a Windows executable named `report.txt`, `data.csv`, `x.docx` or
+  `x.doc` was detected by its name and passed allow-lists of those types.
+  `DefaultMediaTypeDetector` now reports executables by content (Windows PE
+  `application/x-msdownload`, ELF `application/x-executable`, Mach-O
+  `application/x-mach-o-executable`, as Tika does), rejects binary content
+  (NUL bytes without a UTF-16/32 byte order mark) named as a text format, and
+  requires a ZIP signature for OOXML/OpenDocument/JAR names and an OLE2 header
+  for doc/xls/ppt names; otherwise the result is `application/octet-stream`.
 
 ### Changed
 - Javadoc: every public and protected API member is documented, and
@@ -80,6 +89,14 @@ All notable changes to this project are documented in this file.
   per operation via new constructors or `file-kit.image-max-pixels`.
 
 ### Fixed
+- With deduplication enabled, if saving the metadata failed and the follow-up
+  lookup for a concurrent duplicate failed too (e.g. the database was down),
+  the stored object was left behind, `onUploadFailed` was not fired and the
+  lookup error replaced the save error. The save error is now thrown, with the
+  lookup error suppressed, after the usual cleanup.
+- `docs/guide/standalone.md` called a nonexistent
+  `FileValidationHelper.isValidMediaType`; it now shows
+  `validateMediaTypeAndExtension`.
 - `FileResponseBuilder` no longer streams the whole file in a `416 Range Not
   Satisfiable` response; the body is dropped and an `InputStreamResource` /
   `AutoCloseable` body is closed. The range resource now reports its own
