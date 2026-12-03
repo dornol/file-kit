@@ -23,15 +23,11 @@ allprojects {
 // baseline on Maven Central and fails on binary or source incompatibilities
 // (CI runs it). After a release, set the baseline to that version and empty
 // the accepted list.
-val japicmpBaseline = "0.2.3"
+val japicmpBaseline = "0.2.4"
 // Incompatible changes since the baseline that are intended and listed in
 // CHANGELOG.md. Format: package.Class#member(params), * as wildcard.
 val japicmpAccepted = mapOf<String, List<String>>(
-    "kit-core" to listOf(
-        // skip(long) now declares IOException (source-incompatible only:
-        // METHOD_NOW_THROWS_CHECKED_EXCEPTION).
-        "io.github.dornol.filekit.io.ChecksumVerifyingInputStream#skip(long)",
-    ),
+    "kit-core" to listOf(),
     "kit-spring-boot-starter" to listOf(),
 )
 // Never API: auto-configuration @Bean factory methods are called by Spring only.
