@@ -121,10 +121,30 @@ Implement `FileStorage` to integrate with any backend. Five methods:
 | `delete(FileMetadata)` | Remove bytes |
 | `resolveUri(FileMetadata)` | Build a URI for direct access (optional, can be your download endpoint) |
 | `generatePresignedUrl(FileMetadata, Duration)` | Time-limited direct URL (throws `UnsupportedOperationException` by default) |
+| `copy(FileMetadata, String, String)` | Optional (0.2.4+): copy an object inside the backend, e.g. S3 `CopyObject`; returns `null` by default |
+| `storedSize(FileMetadata)` | Optional (0.2.4+): stored object size in bytes; returns `-1` (unknown) by default |
 
 Errors should be wrapped in `FileStorageException` with appropriate message keys (`UPLOAD_FAILED`, `DOWNLOAD_FAILED`, `DELETE_FAILED`, `PRESIGNED_URL_FAILED`).
 
 Full example: [s3-storage.md](s3-storage.md).
+
+### Storage-side copy (`copy` / `storedSize`)
+
+`FileTransferService.copy/move` streams content through a temp file. When the
+source and target are the **same storage instance**, it first calls
+`copy(source, targetKey, targetBucket)`; a non-null `FileLocation` means the
+backend copied the object itself and nothing is streamed. Return `null` to
+decline (the default, or for objects you cannot copy natively, such as S3
+objects above 5 GiB), and file-kit streams as before.
+
+- The copy must hold the same stored bytes (encrypted content stays
+  encrypted) and its object key must derive from `targetKey` and the source's
+  extension, as `upload` would.
+- With a `QuotaChecker`, file-kit checks the target quota with
+  `storedSize(source)` before asking the storage to copy; if that returns `-1`,
+  the copy is streamed.
+- `LocalFileStorage` and `InMemoryFileStorage` implement both methods. The
+  [S3 example](s3-storage.md) uses `CopyObject` and `HeadObject`.
 
 ### `loadRange` default
 

@@ -173,4 +173,61 @@ class InMemoryFileStorageTest {
                 () -> storage.generatePresignedUrl(metadata, java.time.Duration.ofHours(1)));
     }
 
+
+    private FileMetadata stored(String key, byte[] content) {
+        storage.upload(FileUploadCommand.ofBytes(key, "doc.txt", content, "text/plain", "txt", "bucket"));
+        return new FileMetadata(key, "doc.txt", content.length, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("bucket", key + ".txt", StorageType.MEM));
+    }
+
+    @Test
+    void copy_storesSameBytesUnderTargetKeyAndBucket() throws IOException {
+        FileMetadata source = stored("src", "data".getBytes());
+
+        FileLocation location = storage.copy(source, "dst", "other");
+
+        assertEquals(new FileLocation("other", "dst.txt", StorageType.MEM), location);
+        assertEquals(2, storage.size());
+        FileMetadata copy = new FileMetadata("dst", "doc.txt", 4, "chk", source.format(), location);
+        try (InputStream is = storage.load(copy)) {
+            assertArrayEquals("data".getBytes(), is.readAllBytes());
+        }
+        storage.delete(source);
+        try (InputStream is = storage.load(copy)) {
+            assertArrayEquals("data".getBytes(), is.readAllBytes());
+        }
+    }
+
+    @Test
+    void copy_missingSource_fileNotFound() {
+        FileMetadata missing = new FileMetadata("nope", "doc.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("bucket", "nope.txt", StorageType.MEM));
+
+        FileStorageException ex = assertThrows(FileStorageException.class,
+                () -> storage.copy(missing, "dst", "bucket"));
+        assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
+
+    @Test
+    void copy_invalidTargetBucket_rejected() {
+        FileMetadata source = stored("src", "data".getBytes());
+        assertThrows(IllegalArgumentException.class, () -> storage.copy(source, "dst", ".."));
+        assertEquals(1, storage.size());
+    }
+
+    @Test
+    void storedSize_returnsByteCount() {
+        assertEquals(5, storage.storedSize(stored("src", "hello".getBytes())));
+    }
+
+    @Test
+    void storedSize_missing_fileNotFound() {
+        FileMetadata missing = new FileMetadata("nope", "doc.txt", 1, "chk",
+                new FileFormat("text/plain", "txt", "text"),
+                new FileLocation("bucket", "nope.txt", StorageType.MEM));
+        FileStorageException ex = assertThrows(FileStorageException.class, () -> storage.storedSize(missing));
+        assertEquals(FileStorageException.FILE_NOT_FOUND, ex.getMessageKey());
+    }
 }

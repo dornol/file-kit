@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +30,14 @@ import java.util.UUID;
 
 /**
  * Provides file copy and move operations between storage backends.
+ *
+ * <p>Content is normally streamed through a temp file: loaded from the source
+ * storage, then uploaded to the target. When source and target are the same
+ * storage instance, the storage is first asked to copy the object itself via
+ * {@link FileStorage#copy(FileMetadata, String, String)} (for example S3
+ * {@code CopyObject}), and the content is streamed only if it declines. With a
+ * {@link QuotaChecker}, a storage-side copy also needs
+ * {@link FileStorage#storedSize(FileMetadata)} to check the quota first.</p>
  */
 public class FileTransferService extends AbstractFileOperationService {
 
@@ -264,6 +273,59 @@ public class FileTransferService extends AbstractFileOperationService {
 
         String newKey = UUID.randomUUID().toString();
 
+        try {
+            FileLocation newLocation = sourceStorage == targetStorage
+                    ? copyWithinStorage(targetStorage, source, newKey, targetStorageType, targetBucket)
+                    : null;
+            if (newLocation == null) {
+                newLocation = streamCopy(sourceStorage, targetStorage, source, newKey,
+                        targetStorageType, targetBucket);
+            }
+            FileMetadata copied = new FileMetadata(
+                    newKey, source.name(), source.size(), source.checksum(),
+                    source.format(), newLocation
+            );
+
+            try {
+                return metadataRepository.save(copied);
+            } catch (RuntimeException saveFailure) {
+                // The object is already in the target storage; without
+                // metadata nobody can reach it, so remove it.
+                cleanupTargetBestEffort(targetStorage, copied, saveFailure);
+                throw saveFailure;
+            }
+        } catch (FileStorageException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new FileStorageException(FileStorageException.COPY_FAILED,
+                    "Failed to copy file: " + source.key(), e);
+        }
+    }
+
+    /**
+     * Lets the storage copy the object itself ({@link FileStorage#copy}).
+     * Returns null when it does not, or when a quota must be checked and the
+     * storage cannot report the stored size: the caller then streams.
+     */
+    private @Nullable FileLocation copyWithinStorage(FileStorage storage, FileMetadata source, String newKey,
+                                                     Enum<?> targetStorageType, String targetBucket) {
+        if (quotaChecker != null) {
+            long storedSize = storage.storedSize(source);
+            if (storedSize < 0) {
+                return null;
+            }
+            quotaChecker.check(targetStorageType, targetBucket, storedSize);
+        }
+        FileLocation location = storage.copy(source, newKey, targetBucket);
+        if (location != null) {
+            log.debug("Storage-side copy: sourceKey={}, newKey={}", source.key(), newKey);
+        }
+        return location;
+    }
+
+    private FileLocation streamCopy(FileStorage sourceStorage, FileStorage targetStorage, FileMetadata source,
+                                    String newKey, Enum<?> targetStorageType, String targetBucket)
+            throws IOException {
         // Buffer to temp file to get the actual stored size (may differ from
         // metadata.size() when encryption is active).
         try (TempFileBuffer tempFile = TempFileBuffer.create(tempDirectory, TEMP_TRANSFER_PREFIX)) {
@@ -288,27 +350,8 @@ public class FileTransferService extends AbstractFileOperationService {
                         source.format().extension(),
                         targetBucket
                 );
-
-                FileLocation newLocation = targetStorage.upload(command);
-                FileMetadata copied = new FileMetadata(
-                        newKey, source.name(), source.size(), source.checksum(),
-                        source.format(), newLocation
-                );
-
-                try {
-                    return metadataRepository.save(copied);
-                } catch (RuntimeException saveFailure) {
-                    // The object is already in the target storage; without
-                    // metadata nobody can reach it, so remove it.
-                    cleanupTargetBestEffort(targetStorage, copied, saveFailure);
-                    throw saveFailure;
-                }
+                return targetStorage.upload(command);
             }
-        } catch (FileStorageException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new FileStorageException(FileStorageException.COPY_FAILED,
-                    "Failed to copy file: " + source.key(), e);
         }
     }
 

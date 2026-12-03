@@ -9,8 +9,10 @@ import io.github.dornol.filekit.storage.FileUploadCommand;
 import io.github.dornol.filekit.storage.StorageHealthCheck;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -22,6 +24,9 @@ import java.time.Duration;
 import java.util.Objects;
 
 public class S3FileStorage implements FileStorage, StorageHealthCheck {
+
+    /** Largest object a single CopyObject request can copy (5 GiB). */
+    static final long MAX_SINGLE_COPY_BYTES = 5L * 1024 * 1024 * 1024;
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -97,6 +102,55 @@ public class S3FileStorage implements FileStorage, StorageHealthCheck {
         } catch (RuntimeException e) {
             throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
                     "S3 download failed: bucket=" + metadata.location().bucket()
+                            + ", key=" + metadata.location().objectKey(), e);
+        }
+    }
+
+    /**
+     * Copies the object inside S3 with {@code CopyObject}, so the content does
+     * not pass through the application. Objects above 5 GiB need a multipart
+     * copy; this returns {@code null} for them and file-kit streams instead.
+     */
+    @Override
+    public FileLocation copy(FileMetadata source, String targetKey, String targetBucket) {
+        if (storedSize(source) > MAX_SINGLE_COPY_BYTES) {
+            return null;
+        }
+        String objectKey = targetKey + "." + source.format().extension();
+        try {
+            s3Client.copyObject(CopyObjectRequest.builder()
+                    .sourceBucket(source.location().bucket())
+                    .sourceKey(source.location().objectKey())
+                    .destinationBucket(targetBucket)
+                    .destinationKey(objectKey)
+                    .build());
+            return new FileLocation(targetBucket, objectKey, StorageType.S3);
+        } catch (NoSuchKeyException e) {
+            throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
+                    "S3 object not found: bucket=" + source.location().bucket()
+                            + ", key=" + source.location().objectKey(), e);
+        } catch (RuntimeException e) {
+            throw new FileStorageException(FileStorageException.COPY_FAILED,
+                    "S3 copy failed: bucket=" + source.location().bucket()
+                            + ", key=" + source.location().objectKey(), e);
+        }
+    }
+
+    /** Reads the stored object's size with {@code HeadObject}. */
+    @Override
+    public long storedSize(FileMetadata metadata) {
+        try {
+            return s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(metadata.location().bucket())
+                    .key(metadata.location().objectKey())
+                    .build()).contentLength();
+        } catch (NoSuchKeyException e) {
+            throw new FileStorageException(FileStorageException.FILE_NOT_FOUND,
+                    "S3 object not found: bucket=" + metadata.location().bucket()
+                            + ", key=" + metadata.location().objectKey(), e);
+        } catch (RuntimeException e) {
+            throw new FileStorageException(FileStorageException.DOWNLOAD_FAILED,
+                    "S3 head failed: bucket=" + metadata.location().bucket()
                             + ", key=" + metadata.location().objectKey(), e);
         }
     }

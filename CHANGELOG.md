@@ -96,6 +96,14 @@ All notable changes to this project are documented in this file.
   `download(FileMetadata)`/`inline(FileMetadata)` factories now send a strong
   `ETag` from the checksum on `200`/`206`/`304` responses (`eTag(null)`
   removes it).
+- Storage-side copy: optional `FileStorage.copy(FileMetadata, String, String)`
+  and `FileStorage.storedSize(FileMetadata)` default methods (return `null` /
+  `-1`, so existing implementations are unaffected). `FileTransferService`
+  copy/move within the same storage instance lets the backend copy the object
+  itself and streams through a temp file only when it declines; with a
+  `QuotaChecker`, the quota is checked with `storedSize` first.
+  `LocalFileStorage` and `InMemoryFileStorage` implement both; the example's
+  `S3FileStorage` uses `CopyObject` (up to 5 GiB) and `HeadObject`.
 
 ### Fixed
 - With deduplication enabled, if saving the metadata failed and the follow-up
