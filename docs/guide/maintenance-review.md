@@ -56,8 +56,8 @@ no concurrent row can be found.
 ### Streaming SPI implementations
 
 The compatibility defaults on `ChecksumCalculator`, `VirusScanner`,
-`PdfMetadataExtractor`, and `ArchiveMetadataExtractor` may buffer an entire
-stream. Production implementations handling untrusted or large files should
+`PdfMetadataExtractor`, `PdfThumbnailGenerator`, and `ArchiveMetadataExtractor`
+may buffer an entire stream. Production implementations handling untrusted or large files should
 override the stream method (and `ChecksumCalculator.newComputation()`) with a
 bounded streaming implementation. The upload pipeline itself remains
 streaming and enforces the configured upload limit while reading.
@@ -158,6 +158,7 @@ Several SPI default methods intentionally call `readAllBytes()` for convenience:
 
 - `VirusScanner.scan(InputStream)`
 - `PdfMetadataExtractor.extract(InputStream)`
+- `PdfThumbnailGenerator.generate(InputStream, ...)` (since 0.2.4)
 - `ArchiveMetadataExtractor.extract(InputStream)`
 - `ChecksumCalculator.checksum(InputStream)`
 
